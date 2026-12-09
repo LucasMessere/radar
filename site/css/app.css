@@ -61,7 +61,8 @@ button, input { font: inherit; color: inherit; }
 .btn--small { min-height: 40px; font-size: 20px; padding: 2px 10px; }
 .btn:disabled { background: var(--paper); color: var(--muted); border-color: var(--muted); cursor: default; }
 :focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
-.screen h1:focus { outline: none; } /* focused by script only, to start reading there */
+.screen:focus { outline: none; } /* focused by script only, so reading starts there */
+#boot-go { margin-top: 28px; }
 @media (forced-colors: active) { :focus-visible { outline-color: Highlight; } .btn { border-color: ButtonText; } }
 .field { display: flex; gap: 8px; }
 .field input {

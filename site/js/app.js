@@ -46,8 +46,9 @@ function showScreen(id, on) {
   const anyUp = ["boot", "route", "final"].some((s) => !$(s).hidden);
   for (const s of ["#map", ".hud", "#sheet"]) document.querySelector(s).inert = anyUp;
   if (on) {
-    const target = $(id).querySelector("button:not([hidden])") || $(id).querySelector("h1");
-    if (target) { if (target.tagName === "H1") target.tabIndex = -1; target.focus({ preventScroll: true }); }
+    // focus the layer itself (no ring on the button on phones); Tab then reaches its button
+    $(id).tabIndex = -1;
+    $(id).focus({ preventScroll: true });
   }
 }
 
