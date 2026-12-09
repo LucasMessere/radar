@@ -1,0 +1,262 @@
+"""Daily grid generation: grid shape, solution, message + decoys, uniqueness, day's rule."""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+
+from . import constraints as C
+from .polyomino import Grid, Piece, cell_name
+from .solver import Problem, message_pattern
+
+MAX_COLS, MAX_ROWS = 9, 12          # fits A4 portrait with 20 mm squares
+COUNT_CAP = 20000
+DEBUG = False                   # above this many solutions a grid is too loose: try another
+
+
+def format_message(n: int, radius_km: float, digits: int = 2) -> str:
+    """'J-4' + radius with `digits` digits before the decimal point: J-412.4 (7 squares)."""
+    whole = f"{radius_km:0{digits + 2}.1f}"
+    if len(whole) != digits + 2:
+        raise ValueError(f"radius {radius_km} km does not fit in {digits} digits")
+    return f"J-{n}{whole}"
+
+
+def display_message(msg: str) -> str:
+    return f"{msg[:3]} {msg[3:]}"
+
+
+# ---------- grid shapes ----------
+
+def _connected(cells) -> bool:
+    cells = set(cells)
+    if not cells:
+        return False
+    start = next(iter(cells))
+    seen, todo = {start}, [start]
+    while todo:
+        r, c = todo.pop()
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (r + d[0], c + d[1])
+            if n in cells and n not in seen:
+                seen.add(n)
+                todo.append(n)
+    return len(seen) == len(cells)
+
+
+def _normalise(cells) -> Grid:
+    r0 = min(r for r, _ in cells)
+    c0 = min(c for _, c in cells)
+    return Grid(frozenset((r - r0, c - c0) for r, c in cells))
+
+
+def _remove_cells(cells: set, k: int, rng, edge_only: bool) -> set | None:
+    cells = set(cells)
+    for _ in range(k):
+        g = Grid(frozenset(cells))
+        pool = [rc for rc in cells if (g.is_edge(rc) or not edge_only)]
+        rng.shuffle(pool)
+        for rc in pool:
+            trial = cells - {rc}
+            if _connected(trial):
+                cells = trial
+                break
+        else:
+            return None
+    return cells
+
+
+def make_shape(area: int, style: str, rng: random.Random, min_rows=3, min_cols=3) -> Grid | None:
+    """Random grid shape of exactly `area` cells, at least min_rows x min_cols (grids only grow,
+    so yesterday's rules like "column F" still make sense)."""
+    g = _make_shape(area, style, rng, min_rows, min_cols)
+    if g is None or g.rows < min_rows or g.cols < min_cols:
+        return None
+    return g
+
+
+def _make_shape(area, style, rng, min_rows, min_cols):
+    if style == "mixed":
+        style = rng.choice(["rectangle", "holes", "holes", "irregular", "irregular"])
+    dims = []
+    for h in range(min_rows, MAX_ROWS + 1):
+        for w in range(min_cols, MAX_COLS + 1):
+            if max(h, w) <= 2 * min(h, w):
+                dims.append((h, w))
+    if style == "rectangle":
+        opts = [(h, w) for h, w in dims if h * w == area]
+        if not opts:
+            style = "holes"
+        else:
+            return Grid.rectangle(*rng.choice(opts))
+    if style == "holes":
+        opts = [(h, w) for h, w in dims if area < h * w <= area + 4]
+        if not opts:
+            return None
+        h, w = rng.choice(opts)
+        cells = _remove_cells({(r, c) for r in range(h) for c in range(w)}, h * w - area, rng, False)
+        return _normalise(cells) if cells else None
+    if style == "irregular":
+        opts = [(h, w) for h, w in dims if area + 3 <= h * w <= int(area * 1.45) + 1]
+        if not opts:
+            return None
+        h, w = rng.choice(opts)
+        cells = _remove_cells({(r, c) for r in range(h) for c in range(w)}, h * w - area, rng, True)
+        return _normalise(cells) if cells else None
+    raise ValueError(f"unknown shape_style {style!r}")
+
+
+# ---------- decoys ----------
+
+def assign_chars(grid: Grid, holes, message: str, rng, min_counts=None) -> dict:
+    """Message in the visible cells (reading order), decoys everywhere else."""
+    min_counts = min_counts or {"J": 3, "-": 3, ".": 2}
+    chars = {rc: ch for rc, ch in zip(holes, message)}
+    covered = [rc for rc in grid.order() if rc not in chars]
+    pool = []
+    for ch, need in min_counts.items():
+        have = message.count(ch)
+        extra = max(0, need - have) + rng.randint(0, 1)
+        pool += [ch] * extra
+    while len(pool) < len(covered):
+        pool.append(rng.choice("0123456789"))
+    pool = pool[:len(covered)]
+    rng.shuffle(pool)
+    chars.update(zip(covered, pool))
+    return chars
+
+
+# ---------- one day ----------
+
+@dataclass
+class DayResult:
+    day_id: str
+    grid: Grid
+    chars: dict
+    solution: C.Solution
+    message: str
+    constraint: dict          # the day's new rule
+    all_constraints: list
+    difficulty: int           # solver nodes to solve the final puzzle
+    solutions_before: int     # solutions with the earlier rules only
+    alternatives: list        # other rules that would also have made it unique
+
+    def to_dict(self):
+        return {
+            "id": self.day_id,
+            "grid": self.grid.to_text(),
+            "rows": self.grid.rows, "cols": self.grid.cols,
+            "chars": {cell_name(rc): ch for rc, ch in self.chars.items()},
+            "message": self.message,
+            "solution": self.solution.to_dict(),
+            "constraint": self.constraint,
+            "constraints": self.all_constraints,
+            "difficulty": self.difficulty,
+            "solutions_before": self.solutions_before,
+            "alternatives": self.alternatives[:10],
+        }
+
+
+def count_solutions(grid, pieces, message, chars, cons, n, allow_flip, format_rule=True,
+                    cap=COUNT_CAP, node_limit=3_000_000):
+    pattern = message_pattern(message) if format_rule else None
+    pr = Problem(grid, pieces, len(message), allow_flip, cons, chars if format_rule else None, pattern)
+    return pr.solve(cap=cap, node_limit=node_limit)
+
+
+def generate_day(day_id: str, pieces: list[Piece], message: str, n: int, prev: list[dict],
+                 rng: random.Random, style="mixed", allow_flip=False, imposed: dict | None = None,
+                 fixed_grid: Grid | None = None, format_rule=True, attempts=1500, pool=6,
+                 min_difficulty=0, min_counts=None, rule_needed=True, min_dims=(3, 3),
+                 log=print) -> DayResult:
+    """Try up to `attempts` grids, keep up to `pool` valid ones, return the best.
+
+    Best = nicest rule type first (symbol rules before "cell stays visible"), then a difficulty
+    at least `min_difficulty` (yesterday's, so it rises), then the hardest.
+    """
+    H = len(message)
+    area = sum(p.area for p in pieces) + H
+    names = [p.name for p in pieces]
+    base = prev + ([imposed] if imposed else [])
+    last_reason = "no grid shape found"
+    found = []
+    for attempt in range(attempts):
+        if len(found) >= pool:
+            break
+        grid = fixed_grid or make_shape(area, style, rng, *min_dims)
+        if grid is None or grid.area != area:
+            continue
+        # 1) a random solution that respects every earlier rule (and the imposed one)
+        draw = Problem(grid, pieces, H, allow_flip, base).solve(cap=1, rng=rng, node_limit=6000)
+        if not draw.solutions:
+            last_reason = "no placement satisfies the earlier rules on the shapes tried"
+            if DEBUG: log(f"    skip: no draw ({draw.nodes} nodes)")
+            continue
+        target = draw.solutions[0]
+        chars = assign_chars(grid, target.holes, message, rng, min_counts)
+        # 2) how many solutions with the rules known so far?
+        before = count_solutions(grid, pieces, message, chars, base, n, allow_flip, format_rule)
+        if before.aborted or before.truncated:
+            last_reason = f"too many solutions (grid too loose, {before.nodes} nodes)"
+            if DEBUG: log("    skip: " + last_reason)
+            continue
+        sols = before.solutions
+        if imposed:
+            if len(sols) != 1:
+                last_reason = f"imposed rule leaves {len(sols)} solutions"
+                continue
+            rule, alts = imposed, []
+        else:
+            if rule_needed and len(sols) < 2:
+                last_reason = "already unique without a new rule"
+                continue
+            scored = []
+            for c in C.candidates(target, names):
+                left = sum(1 for s in sols if C.check(c, s))
+                if left == 1:
+                    scored.append((C.PREFERENCE[c["type"]], rng.random(), c))
+            if not scored:
+                last_reason = f"{len(sols)} solutions and no single new rule makes it unique"
+                continue
+            scored.sort(key=lambda t: (t[0], t[1]))
+            rule, alts = scored[0][2], [t[2] for t in scored[1:]]
+        final = count_solutions(grid, pieces, message, chars, prev + [rule], n, allow_flip, format_rule)
+        assert final.count == 1, "internal error: rule did not make the grid unique"
+        found.append(DayResult(day_id, grid, chars, final.solutions[0], message, rule, prev + [rule],
+                               final.nodes, len(sols), alts))
+        if fixed_grid is not None and imposed:
+            break
+    if not found:
+        raise RuntimeError(f"{day_id}: could not make a unique grid ({last_reason}). "
+                           "Try another shape_style, other pieces, or remove an imposed rule.")
+    best = min(found, key=lambda d: (C.PREFERENCE[d.constraint["type"]],
+                                     d.difficulty < min_difficulty, -d.difficulty))
+    log(f"  {day_id}: {len(found)} valid grid(s) tried, kept {best.grid.rows}x{best.grid.cols}, "
+        f"{best.solutions_before} solution(s) before the rule, difficulty {best.difficulty}")
+    return best
+
+
+def generate_all(days: list[dict], pieces: dict, rng: random.Random, style="mixed", allow_flip=False,
+                 format_rule=True, restarts=12, log=print, **kw) -> list[DayResult]:
+    """Generate every day in order (rules accumulate). If a day gets stuck, restart the chain.
+
+    days: [{"id", "pieces": [names], "message", "n", "constraint" (optional), "grid" (optional)}]
+    """
+    last = None
+    for attempt in range(restarts):
+        if attempt:
+            log(f"  restarting the whole chain (try {attempt + 1}/{restarts}): {last}")
+        out, prev, md, dims = [], [], 0, (3, 3)
+        try:
+            for d in days:
+                res = generate_day(d["id"], [pieces[p] for p in d["pieces"]], d["message"], d["n"],
+                                   prev, rng, style=d.get("shape_style", style), allow_flip=allow_flip,
+                                   imposed=d.get("constraint"), fixed_grid=d.get("grid"),
+                                   format_rule=format_rule, min_difficulty=md, min_dims=dims,
+                                   log=log, **kw)
+                out.append(res)
+                prev, md = res.all_constraints, res.difficulty
+                dims = (res.grid.rows, res.grid.cols) if d.get("grow", True) else (3, 3)
+            return out
+        except RuntimeError as e:
+            last = e
+    raise RuntimeError(f"gave up after {restarts} restarts: {last}")

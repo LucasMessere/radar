@@ -1,0 +1,32 @@
+# EXAMPLE puzzle settings (the real file is config/puzzles.yaml, secret).
+# Pieces in ASCII: X = plain square, a symbol character = square carrying that symbol.
+#   ^ triangle   o circle   - dash   + cross   * star
+# Pieces can be rotated, not flipped (symbols are printed on one side only).
+
+allow_flip: false
+shape_style: mixed      # rectangle | holes | irregular | mixed
+format_rule: true       # she knows the visible squares read "J-n" + the radius
+seed: 2027              # change it to get different grids
+cell_mm: 20             # printed square size = piece square size
+decoys: {"J": 3, "-": 3, ".": 2}   # minimum per grid (message included)
+
+pieces:
+  P1: {label: "L",   shape: "^X\nX.\nX."}
+  P2: {label: "T",   shape: "XoX\n.X."}
+  P3: {label: "S",   shape: ".X-\nXX."}
+  P4: {label: "P",   shape: "XX\nX+\nX."}
+  P5: {label: "J",   shape: "X...\nXXX*"}
+  P6: {label: "U",   shape: "X.X\nXXX"}
+  P7: {label: "Y",   shape: ".X..\nXXXX"}
+  P8: {label: "I",   shape: "XXX"}
+
+# One entry per day, in order. Pieces she must place that day (all received so far).
+# Optional per day: constraint (impose the day's rule), grid (impose the shape), shape_style.
+days:
+  - {id: j6, pieces: [P1, P2, P3]}
+  - {id: j5, pieces: [P1, P2, P3, P4]}
+  - {id: j4, pieces: [P1, P2, P3, P4]}
+  - {id: j3, pieces: [P1, P2, P3, P4, P5]}
+  - {id: j2, pieces: [P1, P2, P3, P4, P5, P6]}
+  - {id: j1, pieces: [P1, P2, P3, P4, P5, P6, P7]}
+  - {id: j0, pieces: [P1, P2, P3, P4, P5, P6, P7, P8]}

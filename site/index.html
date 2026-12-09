@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr" data-palette="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#e9e1cc">
+<title>Radar</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23e9e1cc'/%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%231b1f3a' stroke-width='2'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23d7263d'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/VT323-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="map" role="region" aria-label="Carte radar"></div>
+<canvas id="radar" aria-hidden="true"></canvas>
+
+<header class="hud">
+  <span class="hud__name">Radar</span>
+  <span class="hud__status" id="hud-status">Synchronisation…</span>
+  <span class="hud__tag" id="hud-test" hidden>Test</span>
+  <button class="btn btn--ghost btn--small" id="menu-btn" aria-haspopup="dialog">Menu</button>
+</header>
+
+<section class="sheet" id="sheet" aria-label="Transmissions">
+  <button class="sheet__handle" id="sheet-handle" aria-expanded="true">
+    <span id="sheet-title">Transmissions</span><span class="grip" aria-hidden="true"></span>
+  </button>
+  <div class="sheet__body" id="sheet-body"></div>
+</section>
+
+<div class="screen" id="boot" hidden role="dialog" aria-modal="true" aria-label="Démarrage du radar">
+  <pre class="log" id="boot-log"></pre>
+  <button class="btn" id="boot-go" hidden>Allumer le radar</button>
+</div>
+
+<div class="screen" id="route" hidden role="dialog" aria-modal="true" aria-labelledby="route-h">
+  <h1 id="route-h">Calcul de l'itinéraire optimal…</h1>
+  <pre class="log" id="route-log" role="log" aria-live="polite"></pre>
+  <div class="bar" aria-hidden="true"><i id="route-bar"></i></div>
+  <span id="route-pct">0 %</span>
+</div>
+
+<div class="screen final" id="final" hidden role="dialog" aria-modal="true" aria-labelledby="final-h">
+  <h1 id="final-h">Transmission terminée</h1>
+  <p id="final-msg"></p>
+  <button class="btn btn--ghost" id="final-map">Revoir la carte</button>
+</div>
+
+<dialog class="menu" id="menu" aria-labelledby="menu-title">
+  <h2 id="menu-title">Menu</h2>
+  <section>
+    <button class="btn btn--ghost" id="sound-btn"></button>
+  </section>
+  <section>
+    <p>Code de reprise : à recopier si tu changes de téléphone ou de navigateur.</p>
+    <div class="code-out" id="resume-out"></div>
+    <div class="row"><button class="btn btn--small" id="resume-copy">Copier le code</button></div>
+    <label class="lbl" for="resume-in">Reprendre avec un code</label>
+    <div class="field"><input id="resume-in" name="resume" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="btn btn--small" id="resume-go">Reprendre</button></div>
+    <p id="resume-msg" role="status"></p>
+  </section>
+  <section id="test-tools" hidden>
+    <p>Outils de test (données inventées)</p>
+    <div class="row" id="palettes"></div>
+    <div class="answers" id="answers"></div>
+    <div class="row"><button class="btn btn--small btn--ghost" id="reset-btn">Tout effacer</button></div>
+  </section>
+  <section>
+    <form method="dialog"><button class="btn" id="menu-close">Fermer</button></form>
+  </section>
+</dialog>
+
+<div class="sr-only" id="live" role="status" aria-live="polite"></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/geographiclib-geodesic.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

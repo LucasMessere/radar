@@ -1,0 +1,12 @@
+# SECRET: never commit real places, photos, coordinates or generated files
+config/
+output/
+photos/
+*.gpx
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+!examples/*.gpx
+node_modules/
+site/data/game.rehearsal.enc.json

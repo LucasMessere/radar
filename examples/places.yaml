@@ -1,0 +1,34 @@
+# EXAMPLE places (made-up game, public landmarks). The real file is config/places.yaml (secret).
+# Days 1-6 = 7..12 January (J-6..J-1). Day 7 = home (J-0, 13 January).
+# Coordinates: Google Maps > right-click the exact spot > click the numbers to copy them.
+
+home:
+  id: j0
+  name: "La maison"
+  lat: 50.4920
+  lon: 5.8640
+  match_km: 0.5
+  photo: photos/j0.jpg
+
+days:
+  - {id: j6, name: "Gare des Guillemins", lat: 50.62450, lon: 5.56670, match_km: 1.0, box: A, photo: photos/j6.jpg}
+  - {id: j5, name: "Citadelle de Namur",  lat: 50.45980, lon: 4.86180, match_km: 1.5, box: A, photo: photos/j5.jpg}
+  - {id: j4, name: "Atomium",             lat: 50.89490, lon: 4.34150, match_km: 1.5, box: B, photo: photos/j4.jpg}
+  - {id: j3, name: "Vrijthof Maastricht", lat: 50.84890, lon: 5.68930, match_km: 1.0, box: C, photo: photos/j3.jpg}
+  - {id: j2, name: "Cathedrale d'Aix",    lat: 50.77470, lon: 6.08390, match_km: 1.0, box: C, photo: photos/j2.jpg}
+  - {id: j1, name: "Durbuy",              lat: 50.35270, lon: 5.45650, match_km: 2.0, box: B, photo: photos/j1.jpg}
+
+# Box spots picked in the band along the home circle (the tool snaps them onto it).
+boxes:
+  - {id: A, lat: 50.510087, lon: 5.864000, hint: "au pied du grand chene"}
+  - {id: B, lat: 50.500951, lon: 5.888315, hint: "derriere le banc"}
+  - {id: C, lat: 50.482985, lon: 5.888465, hint: "dans le muret"}
+
+walk_gpx: walk.gpx          # path relative to this file
+
+settings:
+  start_date: "2027-01-07"  # day 1; day k opens on start_date + (k-1) days (date_lock)
+  decoy_gap_m: 300          # decoy crossings must be this far from the home circle
+  blur_m: 300               # size of the blurred candidate patches before day 7
+  zoom_cap: 13              # max map zoom before day 7
+  final_message: "Bravo ! Les trois boites sont trouvees."
