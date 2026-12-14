@@ -126,9 +126,20 @@ def page_for(paper, w_mm, h_mm):
 def draw_grid(c, day, cell, x0, y_top, highlight=None, fills=None, show_chars=True):
     rows, cols = day["rows"], day["cols"]
     cells = {(r, cc) for r in range(rows) for cc in range(cols) if f"{chr(65 + cc)}{r + 1}" in day["chars"]}
+    blocked = set(day.get("blocked") or [])
     for r, cc in cells:
         name = f"{chr(65 + cc)}{r + 1}"
         x, y = x0 + cc * cell, y_top - (r + 1) * cell
+        if name in blocked:
+            # blocked square: solid ink with a pale cross; no piece may cover it
+            c.setFillColor(INK)
+            c.rect(x, y, cell, cell, stroke=0, fill=1)
+            c.setStrokeColor(white)
+            c.setLineWidth(1.6)
+            m = cell * 0.25
+            c.line(x + m, y + m, x + cell - m, y + cell - m)
+            c.line(x + m, y + cell - m, x + cell - m, y + m)
+            continue
         if fills and name in fills:
             c.setFillColor(fills[name])
             c.rect(x, y, cell, cell, stroke=0, fill=1)

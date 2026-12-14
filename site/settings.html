@@ -36,6 +36,12 @@
       <button class="step" data-tab="publish"><b>4</b> Publish</button>
     </nav>
     <span class="saved" id="saved" role="status"></span>
+    <div class="io">
+      <button class="btn btn--small btn--ghost" id="export-btn" type="button">Export game</button>
+      <label class="btn btn--small btn--ghost" for="import-file">Import game</label>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+      <span id="io-msg" role="status"></span>
+    </div>
   </header>
 
   <!-- 1 PLACES -->
@@ -127,12 +133,9 @@
     </div>
     <p id="publish-msg" role="status"></p>
 
-    <h2>Backup and printing</h2>
-    <p class="hint">Settings file: to move your settings to another device or keep a copy. Print pack: for the printing tool on the PC (grids, photo cards, pieces).</p>
+    <h2>Printing</h2>
+    <p class="hint">Print pack: for the printing tool on the PC (grids, photo cards, pieces, solutions). To keep a copy of everything or move to another browser, use “Export game” at the top.</p>
     <div class="row">
-      <button class="btn btn--ghost" id="export-btn">Download settings</button>
-      <label class="btn btn--ghost" for="import-file">Load settings</label>
-      <input type="file" id="import-file" accept=".json,application/json" hidden>
       <button class="btn btn--ghost" id="pack-btn">Download print pack</button>
     </div>
     <p id="backup-msg" role="status"></p>

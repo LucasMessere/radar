@@ -2,7 +2,7 @@
 // Usage: SETTINGS_CODE=<access code> node tools/settings-e2e.mjs <outdir> [baseUrl] [WxH]
 // (the code is never written in the repository)
 import { chromium } from "playwright-core";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const out = process.argv[2] || "settings-shots";
@@ -63,11 +63,51 @@ const badRowMsg = await page.textContent("#day-j5 .ruleform .err");
 await page.fill("#rule-j5-w", "1");
 await page.click("#day-j5 >> text=Add this rule");
 const myRules = await page.$$eval("#day-j5 .myrules li .stamp", (x) => x.map((e) => e.textContent));
+await page.selectOption("#blk-j6", "2");
+await page.selectOption("#lvl-j1", "harder");
 await page.click("#gen-btn");
 await page.waitForSelector(".card", { timeout: 180000 });
 const cards = await page.$$eval(".card .card__msg", (t) => t.map((x) => x.textContent));
 const stamps = await page.$$eval(".card .card__rule > .stamp", (t) => t.map((x) => x.textContent));
 const piecesPerDay = await page.$$eval(".dayblock", (b) => b.map((x) => x.querySelectorAll(".pchip input:checked").length));
+const day1Meta = await page.textContent("#day-j6 .card__meta");
+const solutionHidden = await page.$$eval(".card__grids figure", (f) => f.filter((x) => x.hidden).length);
+
+// export the game, then play day 1 for real through the buttons, using the exported solution
+const [ex] = await Promise.all([page.waitForEvent("download"), page.click("#export-btn")]);
+await ex.saveAs(`${out}/exported-game.json`);
+const exported = JSON.parse(readFileSync(`${out}/exported-game.json`, "utf8"));
+const LABEL = { P1: "L", P2: "T", P3: "S", P4: "P", P5: "J", P6: "U", P7: "Y", P8: "I", P9: "V", P10: "Z", P11: "O", P12: "W" };
+const cellNum = (n) => (Number(n.slice(1)) - 1) * 16 + (n.charCodeAt(0) - 65);
+const d1 = exported.grids.days[0];
+await page.click("#day-j6 >> text=Play this puzzle");
+await page.waitForSelector("dialog.play[open]");
+await page.waitForTimeout(400);
+const blockedTap = d1.blocked.length ? cellNum(d1.blocked[0]) : null;
+for (const sp of d1.solution.pieces) {
+  const target = sp.cells.map(cellNum).sort((a, b) => a - b);
+  await page.click(`dialog.play [aria-label="Piece ${LABEL[sp.piece]}"]`);
+  for (let rot = 0; rot < 4; rot++) {
+    await page.click(`dialog.play [data-cell="${target[0]}"]`);
+    const syms = Object.entries(sp.symbols).map(([n, sy]) => [cellNum(n), { triangle: "▲", circle: "●", dash: "—", cross: "✚", star: "★" }[sy]]);
+    const good = await page.evaluate(([t, sy]) => {
+      const fill = (c) => document.querySelector(`dialog.play [data-cell="${c}"] rect`)?.getAttribute("fill");
+      const f = fill(t[0]);
+      return f !== "var(--paper)" && t.every((c) => fill(c) === f) &&
+        [...document.querySelectorAll("dialog.play [data-cell] rect")].filter((r) => r.getAttribute("fill") === f).length === t.length &&
+        sy.every(([c, g]) => document.querySelector(`dialog.play [data-cell="${c}"] text`)?.textContent === g);
+    }, [target, syms]);
+    if (good) break;
+    const placed = await page.evaluate((c) => document.querySelector(`dialog.play [data-cell="${c}"] rect`).getAttribute("fill") !== "var(--paper)", target[0]);
+    if (placed) await page.click(`dialog.play [data-cell="${target[0]}"]`);    // take it back
+    await page.click("dialog.play >> text=Rotate (R)");
+  }
+}
+await page.waitForTimeout(300);
+const playStatus = await page.textContent("dialog.play .play__status");
+await page.screenshot({ path: `${out}/04b-play.png` });
+await page.click("dialog.play >> text=Close");
+const bestTime = await page.textContent("#day-j6 .card__time");
 await page.evaluate(() => document.querySelector("#day-j5").scrollIntoView());
 await shot("04-puzzles");
 await page.click("[data-tab=publish]");
@@ -110,5 +150,16 @@ const doorOpens = pv.url().includes("settings.html");
 const p2 = await (await browser.newContext()).newPage();
 await p2.goto(base + "settings.html");
 const lockedAgain = await p2.isVisible("#lock");
-console.log(JSON.stringify({ errors, wrong, loaded, boxesAfterRemove, boxesAfterAdd, walkMsg, piecesJ4, lockedJ4, badRowMsg, myRules, stamps, piecesPerDay, pairing, radii, cards, publishEnabled, previewOpened: test, wordFound, searchedMap: searched, shortPressStays, doorOpens, lockedAgain }));
+// another browser: import the exported game, everything comes back
+await p2.fill("#lock-code", process.env.SETTINGS_CODE);
+await p2.click("text=Open");
+await p2.waitForSelector("#app:not([hidden])");
+await p2.setInputFiles("#import-file", `${out}/exported-game.json`);
+await p2.waitForTimeout(600);
+const importMsg = await p2.textContent("#io-msg");
+await p2.click("[data-tab=puzzles]");
+const importedCards = await p2.$$eval(".card", (c) => c.length);
+const importedStale = await p2.$$eval(".card.is-stale", (c) => c.length);
+const importedRules = await p2.$$eval("#day-j5 .myrules li", (x) => x.length);
+console.log(JSON.stringify({ errors, day1Meta, solutionHidden, playStatus, bestTime, importMsg, importedCards, importedStale, importedRules, wrong, loaded, boxesAfterRemove, boxesAfterAdd, walkMsg, piecesJ4, lockedJ4, badRowMsg, myRules, stamps, piecesPerDay, pairing, radii, cards, publishEnabled, previewOpened: test, wordFound, searchedMap: searched, shortPressStays, doorOpens, lockedAgain }));
 await browser.close();

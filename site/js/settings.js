@@ -7,6 +7,7 @@ import { autoPair, computePlan, dist } from "./puzzle/plan.js";
 import { buildGame } from "./puzzle/build.js";
 import { parsePiece, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
 import { textFr } from "./puzzle/constraints.js";
+import { openPlay } from "./play.js";
 
 const $ = (id) => document.getElementById(id);
 const CODE_HASH = "4e59ff789c115bd7a73d37522600ec9dab39eea6ffddaa70722ad19c4315bf83";
@@ -57,7 +58,7 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    home_radius_km: null, rules: {}, rows_cols_only: true,
+    home_radius_km: null, rules: {}, rows_cols_only: true, blocked: {}, level: {}, play_times: {},
     walk: null, walk_m: null, walk_source: null, grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
@@ -385,7 +386,8 @@ function setPiece(k, name, on) {
 }
 
 /** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
-const configKey = (p) => JSON.stringify([planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only]);
+const configKey = (p) => JSON.stringify([planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only,
+                                          ALL_IDS.map((id) => [state.blocked[id] || 0, state.level[id] || "normal"])]);
 
 function pieceSvg(name) {
   const pc = libPiece(name), S = 12, ns = "http://www.w3.org/2000/svg";
@@ -468,6 +470,13 @@ function dayBlock(k, d, stale) {
     el("p", { class: "lbl" }, "Your rules for this day"),
     rules.length ? el("ul", { class: "myrules" }, rules) : el("p", { class: "hint" }, "None: the generator picks the rule."),
     el("div", { class: "row" }, addPiece, addRule), formSlot,
+    el("div", { class: "two" },
+      el("div", {}, el("label", { class: "lbl", for: `lvl-${id}` }, "Difficulty"),
+        el("select", { id: `lvl-${id}`, onchange: (e) => { state.level[id] = e.target.value; save(); renderPuzzles(k); } },
+          [["easier", "Easier"], ["normal", "Normal"], ["harder", "Harder"]].map(([v, t]) => el("option", { value: v, selected: (state.level[id] || "normal") === v }, t)))),
+      el("div", {}, el("label", { class: "lbl", for: `blk-${id}` }, "Blocked squares (always visible)"),
+        el("select", { id: `blk-${id}`, onchange: (e) => { state.blocked[id] = Number(e.target.value); save(); renderPuzzles(k); } },
+          [0, 1, 2, 3, 4].map((n) => el("option", { value: n, selected: (state.blocked[id] || 0) === n }, String(n)))))),
     d ? card(d, k, stale) : null);
 }
 
@@ -488,7 +497,8 @@ function generate(reroll) {
   const log = $("gen-log");
   if (!p || p.fatal || p.errors.length) { log.textContent = "Fix the circles first (step 2): every spot set and no problem listed."; return; }
   if (reroll) state.seed = Math.floor(Math.random() * 1e9);
-  const days = p.days.map((d, k) => ({ id: d.id, n: 6 - k, radius_km: d.radius_km, pieces: state.pieces[d.id], rules: state.rules[d.id] || [] }));
+  const days = p.days.map((d, k) => ({ id: d.id, n: 6 - k, radius_km: d.radius_km, pieces: state.pieces[d.id], rules: state.rules[d.id] || [],
+                                       blocked: state.blocked[d.id] || 0, level: state.level[d.id] || "normal" }));
   log.textContent = "Generating 7 grids (10 to 60 seconds)…\n";
   $("gen-btn").disabled = $("reroll-btn").disabled = true;
   const w = new Worker(new URL("./puzzle/worker.js", import.meta.url), { type: "module" });
@@ -499,6 +509,7 @@ function generate(reroll) {
     $("gen-btn").disabled = $("reroll-btn").disabled = false;
     if (e.data.error) { log.textContent += `\nCould not make the puzzles: ${e.data.error}\nRemove or change a rule, or press “Other puzzles”.`; return; }
     state.grids = { seed: state.seed, planKey: planKey(p), key, digits: p.digits, days: e.data.done };
+    state.play_times = {};
     save();
     renderPuzzles();
   };
@@ -521,8 +532,14 @@ function gridSvg(d, solved) {
   const owner = {};
   if (solved) d.solution.pieces.forEach((p, i) => p.cells.forEach((c) => { owner[c] = { i, sym: p.symbols[c] }; }));
   const vis = new Set(d.solution.holes);
+  const blockedSet = new Set(d.blocked || []);
   for (const [name, ch] of Object.entries(d.chars)) {
     const [r, c] = parseName(name), x = c * S, y = r * S, o = owner[name];
+    if (blockedSet.has(name)) {
+      add("rect", { x, y, width: S, height: S, fill: ink });
+      add("path", { d: `M${x + 11} ${y + 11}L${x + 29} ${y + 29}M${x + 29} ${y + 11}L${x + 11} ${y + 29}`, stroke: getComputedStyle(document.documentElement).getPropertyValue("--paper").trim(), "stroke-width": 3 });
+      continue;
+    }
     add("rect", { x, y, width: S, height: S, fill: solved && o ? TINTS[o.i % TINTS.length] : "none", stroke: ink, "stroke-width": 1.5 });
     if (solved && o) {
       if (o.sym) add("text", { x: x + S / 2, y: y + S * 0.7, "text-anchor": "middle", "font-size": 26, fill: ink }, SYMBOL_GLYPHS[o.sym]);
@@ -532,7 +549,7 @@ function gridSvg(d, solved) {
     }
   }
   if (solved) {   // thick outlines around each piece
-    const cell = new Set(Object.keys(d.chars));
+    const cell = new Set(Object.keys(d.chars).filter((n) => !blockedSet.has(n)));
     for (const name of cell) {
       const [r, c] = parseName(name), me = owner[name]?.i ?? -1;
       const nb = (rr, cc) => { const n = `${String.fromCharCode(65 + cc)}${rr + 1}`; return cell.has(n) ? (owner[n]?.i ?? -1) : -2; };
@@ -549,16 +566,30 @@ function gridSvg(d, solved) {
 
 function card(d, k, stale) {
   const msg = `${d.message.slice(0, 3)} ${d.message.slice(3)}`;
+  const time = state.play_times?.[d.id];
+  const solved = el("figure", { hidden: true }, el("figcaption", {}, `Solution: the ${d.message.length} red squares stay visible`), gridSvg(d, true));
+  const showBtn = el("button", { class: "btn btn--small btn--ghost", type: "button", "aria-expanded": "false", onclick: () => {
+    solved.hidden = !solved.hidden;
+    showBtn.textContent = solved.hidden ? "Show solution" : "Hide solution";
+    showBtn.setAttribute("aria-expanded", String(!solved.hidden));
+  } }, "Show solution");
+  const play = el("button", { class: "btn btn--small", type: "button", onclick: () => openPlay(d, k, PIECE_LIB, (secs) => {
+    if (!state.play_times[d.id] || secs < state.play_times[d.id]) { state.play_times[d.id] = secs; save(); }
+    timeOut.textContent = `Your best time: ${fmtSecs(state.play_times[d.id])}`;
+  }) }, "Play this puzzle");
+  const timeOut = el("span", { class: "card__time", role: "status" }, time ? `Your best time: ${fmtSecs(time)}` : "");
   return el("article", { class: `card${stale ? " is-stale" : ""}` },
-    el("div", { class: "card__head" }, el("h3", {}, "Puzzle"), el("span", { class: "card__msg" }, msg),
-      el("span", { class: "card__meta" }, `${d.rows}×${d.cols} · difficulty ${d.difficulty}`)),
+    el("div", { class: "card__head" }, el("h3", {}, "Puzzle"),
+      el("span", { class: "card__meta" }, `${d.rows}×${d.cols}${d.blocked?.length ? ` · ${d.blocked.length} blocked` : ""} · difficulty ${d.difficulty}`)),
     el("div", { class: "card__grids" },
-      el("figure", {}, el("figcaption", {}, "What she gets"), gridSvg(d, false)),
-      el("figure", {}, el("figcaption", {}, `Solved: the ${d.message.length} red squares stay visible`), gridSvg(d, true))),
+      el("figure", {}, el("figcaption", {}, "What she gets"), gridSvg(d, false)), solved),
+    el("div", { class: "row card__actions" }, play, showBtn, timeOut),
     el("div", { class: "card__rule" }, el("span", {}, "Rule for the photo card: "), el("br"), el("span", { class: "stamp" }, d.rule_fr),
       el("details", {}, el("summary", {}, `All rules in force (${d.rules_fr.length})`), el("ul", {}, d.rules_fr.map((r) => el("li", {}, r)))),
+      el("details", {}, el("summary", {}, "Answer (the visible squares)"), el("p", { class: "card__msg" }, msg)),
       d.alternatives_fr?.length ? el("details", {}, el("summary", {}, "Other rules that would also work"), el("ul", {}, d.alternatives_fr.slice(0, 6).map((r) => el("li", {}, r)))) : null));
 }
+const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 // ---------------------------------------------------------------- 4. publish
 
@@ -706,7 +737,11 @@ function start() {
     try { download("game.enc.json", await realGame()); $("publish-msg").textContent = "Game file downloaded (encrypted, safe to publish)."; }
     catch (e) { $("publish-msg").textContent = e.message; }
   };
-  $("export-btn").onclick = () => { download("radar-settings.json", { ...state, github: { repo: state.github.repo, token: "" } }); $("backup-msg").textContent = "Settings downloaded. Keep the file private: it contains every answer."; };
+  $("export-btn").onclick = () => {
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-");
+    download(`radar-game-${stamp}.json`, { ...state, github: { repo: state.github.repo, token: "" }, exported_at: Date.now() });
+    $("io-msg").textContent = "Game exported (places, words, pieces, rules and puzzles). Keep the file private: it contains every answer.";
+  };
   $("import-file").onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -715,8 +750,9 @@ function start() {
       if (!data.home || !Array.isArray(data.days)) throw new Error();
       state = { ...defaults(), ...data, github: { ...state.github, repo: data.github?.repo || state.github.repo } };
       save(); renderPlaces(); drawPlacesMap(true);
-      $("backup-msg").textContent = "Settings loaded.";
-    } catch { $("backup-msg").textContent = "This file is not a settings file."; }
+      $("io-msg").textContent = `Game imported${data.grids ? " with its puzzles" : ""}.`;
+      show(document.querySelector(".step[aria-current]")?.dataset.tab || "places");
+    } catch { $("io-msg").textContent = "This file is not an exported game."; }
     e.target.value = "";
   };
   $("pack-btn").onclick = printPack;

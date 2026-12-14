@@ -156,18 +156,22 @@ function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, mi
 export function generateDay(o) {
   const { dayId, pieces, message, pattern, prev, rng, style = "mixed", allowFlip = false,
           formatRule = true, attempts = 1500, pool = 6, minDifficulty = 0, minCounts, minDims = [3, 3],
-          auto = false, labels = {}, allowed = null, log = () => {} } = o;
+          auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", log = () => {} } = o;
   const imposed = o.imposed == null ? [] : [].concat(o.imposed);
   const H = message.length;
-  const area = pieces.reduce((a, p) => a + p.area, 0) + H;
+  // blocked squares: no piece may cover them, so they stay visible (they carry no character)
+  const area = pieces.reduce((a, p) => a + p.area, 0) + H + blocked;
+  const wanted = level === "harder" ? pool + 4 : pool;
   const names = pieces.map((p) => p.name);
   const base = [...prev, ...imposed];
   const name = (c) => textFr(c, labels);
   let lastReason = "no grid shape found", notEnough = null;
   const found = [];
-  for (let attempt = 0; attempt < attempts && found.length < pool; attempt++) {
-    const grid = makeShape(area, style, rng, ...minDims);
-    if (!grid || grid.area !== area) continue;
+  for (let attempt = 0; attempt < attempts && found.length < wanted; attempt++) {
+    const full = makeShape(area, style, rng, ...minDims);
+    if (!full || full.area !== area) continue;
+    const blockedCells = blocked ? rng.shuffle([...full.cells]).slice(0, blocked).sort((a, b) => a - b) : [];
+    const grid = blocked ? new Grid(full.cells.filter((k) => !blockedCells.includes(k))) : full;
     const draw = new Problem(grid, pieces, H, allowFlip, base).solve({ cap: 1, rng, nodeLimit: 6000 });
     if (!draw.solutions.length) { lastReason = "no placement satisfies the earlier rules on the shapes tried"; continue; }
     const target = draw.solutions[0];
@@ -194,7 +198,8 @@ export function generateDay(o) {
     const rules = [...prev, rule, ...extras];
     const fin = countSolutions(grid, pieces, message, chars, rules, allowFlip, formatRule, pattern);
     if (fin.count !== 1) throw new Error("internal error: the rule did not make the grid unique");
-    found.push({ dayId, grid, chars, solution: fin.solutions[0], message, constraint: rule, extraRules: extras,
+    for (const k of blockedCells) chars.set(k, "■");
+    found.push({ dayId, grid: full, blocked: blockedCells, chars, solution: fin.solutions[0], message, constraint: rule, extraRules: extras,
                  allConstraints: rules, difficulty: fin.nodes, solutionsBefore: sols.length, alternatives: alts });
   }
   if (!found.length) {
@@ -214,9 +219,19 @@ export function generateDay(o) {
     }
     throw new Error(`${dayId}: could not make a unique grid (${lastReason}).`);
   }
-  found.sort((a, b) => (PREFERENCE[a.constraint.type] - PREFERENCE[b.constraint.type])
-    || ((a.difficulty < minDifficulty) - (b.difficulty < minDifficulty)) || (b.difficulty - a.difficulty));
-  const best = found[0];
+  // nicest rule type first; then by the level asked: easier = easiest grid found,
+  // normal = middle one (at least yesterday's difficulty when possible), harder = hardest
+  const pref = (d) => PREFERENCE[d.constraint.type];
+  const top = found.filter((d) => pref(d) === Math.min(...found.map(pref)));
+  top.sort((a, b) => a.difficulty - b.difficulty);
+  let best;
+  if (level === "easier") best = top[0];
+  else if (level === "harder") best = top.at(-1);
+  else {
+    const rising = top.filter((d) => d.difficulty >= minDifficulty);
+    const pick = rising.length ? rising : top;
+    best = pick[Math.floor((pick.length - 1) / 2)];
+  }
   log(`${dayId}: ${found.length} valid grid(s), kept ${best.grid.rows}x${best.grid.cols}, ${best.solutionsBefore} solutions before the rule, difficulty ${best.difficulty}`);
   return best;
 }
@@ -234,7 +249,7 @@ export function generateAll(days, rng, { style = "mixed", allowFlip = false, for
       for (const d of days) {
         const r = generateDay({ dayId: d.id, pieces: d.pieces, message: d.message, pattern: d.pattern, prev, rng,
           style: d.style || style, allowFlip, imposed: d.constraints || d.constraint || null, formatRule, minDifficulty: md,
-          minDims: dims, auto, labels, minCounts, allowed, log });
+          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: d.level || "normal", log });
         out.push(r);
         prev = r.allConstraints; md = r.difficulty; dims = [r.grid.rows, r.grid.cols];
       }
@@ -250,7 +265,7 @@ export function generateAll(days, rng, { style = "mixed", allowFlip = false, for
 /** JSON for one generated day (same shape as the Python grids.json). */
 export function dayToJson(r, labels) {
   return {
-    id: r.dayId, grid: r.grid.toText(), rows: r.grid.rows, cols: r.grid.cols,
+    id: r.dayId, grid: r.grid.toText(), rows: r.grid.rows, cols: r.grid.cols, blocked: (r.blocked || []).map(cellName),
     chars: Object.fromEntries([...r.chars].map(([k, ch]) => [cellName(k), ch])),
     message: r.message, solution: r.solution.toDict(), constraint: r.constraint, constraints: r.allConstraints,
     extra_rules: r.extraRules, difficulty: r.difficulty, solutions_before: r.solutionsBefore,
