@@ -6,6 +6,7 @@ import { circlePoints } from "./geo.js";
 import { autoPair, computePlan, dist } from "./puzzle/plan.js";
 import { buildGame } from "./puzzle/build.js";
 import { parsePiece, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
+import { textFr } from "./puzzle/constraints.js";
 
 const $ = (id) => document.getElementById(id);
 const CODE_HASH = "4e59ff789c115bd7a73d37522600ec9dab39eea6ffddaa70722ad19c4315bf83";
@@ -19,8 +20,11 @@ const PIECE_LIB = {
   P1: { label: "L", shape: "^X\nX.\nX." }, P2: { label: "T", shape: "XoX\n.X." }, P3: { label: "S", shape: ".X-\nXX." },
   P4: { label: "P", shape: "XX\nX+\nX." }, P5: { label: "J", shape: "X...\nXXX*" }, P6: { label: "U", shape: "X.X\nXXX" },
   P7: { label: "Y", shape: ".X..\nXXXX" }, P8: { label: "I", shape: "XXX" },
+  P9: { label: "V", shape: "X..\nX..\nXX-" }, P10: { label: "Z", shape: "XX.\n.+.\n.XX" },
+  P11: { label: "O", shape: "XX\nX*" }, P12: { label: "W", shape: "^..\nXX.\n.XX" },
 };
-const SCHEDULE = { j6: 3, j5: 4, j4: 4, j3: 5, j2: 6, j1: 7, j0: 8 };   // pieces P1..Pn each day
+const SCHEDULE = { j6: 3, j5: 4, j4: 4, j3: 5, j2: 6, j1: 7, j0: 8 };
+const MAX_BOXES = 3;    // 6 places, at least 2 per box   // pieces P1..Pn each day
 const TINTS = ["#8ecae6", "#ffb703", "#90be6d", "#f28482", "#cdb4db", "#f4a261", "#a8dadc", "#e9c46a"];
 
 let state, code, mapP, mapC, layerP, layerC, picking = null;
@@ -53,7 +57,8 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    walk: null, walk_m: null, grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
+    home_radius_km: null, rules: {}, rows_cols_only: true,
+    walk: null, walk_m: null, walk_source: null, grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
 function guessRepo() {
@@ -181,7 +186,7 @@ function placeEditor(obj, { title, tag, kind }) {
   if (kind === "day") {
     const sel = el("div", { class: "boxsel", role: "group", "aria-label": "Box this place points to" });
     const paint = () => sel.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.box === obj.box)));
-    for (const b of BOX_IDS) sel.append(el("button", { type: "button", "data-box": b, onclick: () => { obj.box = b; paint(); invalidate(); save(); } }, `Box ${b}`));
+    for (const b of state.boxes.map((x) => x.id)) sel.append(el("button", { type: "button", "data-box": b, onclick: () => { obj.box = b; paint(); invalidate(); save(); } }, `Box ${b}`));
     paint();
     box._paintBox = paint;
     box.append(el("span", { class: "lbl" }, "Points to"), sel);
@@ -205,12 +210,16 @@ function dayDate(k) {
 function renderPlaces() {
   $("home-ed").replaceChildren(placeEditor(state.home, { title: `Home · ${dayDate(6)}`, tag: "J-0", kind: "home" }));
   $("boxes-ed").replaceChildren(...state.boxes.map((b) => placeEditor(b, { title: `Box ${b.id}`, tag: b.id, kind: "box" })));
+  $("home-radius").value = state.home_radius_km ?? "";
+  $("box-add").disabled = state.boxes.length >= MAX_BOXES;
+  $("box-remove").disabled = state.boxes.length <= 1;
   $("days-ed").replaceChildren(...state.days.map((d, k) => placeEditor(d, { title: `Day ${k + 1} · ${dayDate(k)}`, tag: `J-${6 - k}`, kind: "day" })));
   $("start-date").value = state.start_date;
   $("final-message").value = state.final_message;
 }
 
 function homeRadius() {
+  if (state.home_radius_km > 0) return Math.round(state.home_radius_km * 10) * 100;
   const bs = state.boxes.filter(has);
   if (!has(state.home) || !bs.length) return null;
   return Math.round(bs.reduce((a, b) => a + dist([state.home.lat, state.home.lon], [b.lat, b.lon]), 0) / bs.length / 100) * 100;
@@ -232,7 +241,8 @@ function drawPlacesMap(fit) {
     L.circleMarker([b.lat, b.lon], { radius: 8, color: "#1f9d55", fillOpacity: 1 }).bindTooltip(`${b.id}${off}`, { permanent: true, direction: "right" }).addTo(layerP);
   }
   if (fit) {
-    if (pts.length > 1) mapP.fitBounds(L.latLngBounds(pts).pad(0.3));
+    if (R && has(state.home)) mapP.fitBounds(L.latLngBounds(circlePoints(state.home.lat, state.home.lon, R, 36)).pad(0.15));
+    else if (pts.length > 1) mapP.fitBounds(L.latLngBounds(pts).pad(0.3));
     else if (pts.length) mapP.setView(pts[0], 14);
   }
 }
@@ -250,6 +260,7 @@ function cfgFromState() {
     boxes: state.boxes.map((b) => ({ id: b.id, lat: b.lat, lon: b.lon, hint: b.hint })),
     days: state.days.map((d) => ({ id: d.id, name: d.name || d.label || d.id, lat: d.lat, lon: d.lon, box: d.box, match_km: d.match_km })),
     walk: state.walk,
+    home_radius_m: state.home_radius_km > 0 ? Math.round(state.home_radius_km * 10) * 100 : null,
   };
 }
 function missing() {
@@ -306,7 +317,21 @@ function renderCircles() {
   }
   if (p.walk) L.polyline(p.walk, { color: "#1b1f3a", weight: 3, dashArray: "6 5" }).addTo(layerC);
   mapC.fitBounds(L.latLngBounds(p.boxes.map((b) => [b.lat, b.lon]).concat([[p.home.lat, p.home.lon]])).pad(0.6));
-  $("walk-msg").textContent = state.walk_m ? `Walk: ${fmtM(state.walk_m)}.` : "";
+  $("walk-msg").textContent = state.walk_m ? `Walk: ${fmtM(state.walk_m)}${state.walk_source && state.walk_source !== "computed" ? ` (from ${state.walk_source})` : " (computed)"}.` : "No walk yet.";
+}
+
+async function loadGpx(file) {
+  const m = $("walk-msg");
+  try {
+    const doc = new DOMParser().parseFromString(await file.text(), "application/xml");
+    const pts = [...doc.querySelectorAll("trkpt, rtept")].map((n) => [+n.getAttribute("lat"), +n.getAttribute("lon")])
+      .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
+    if (pts.length < 2) throw new Error();
+    state.walk = pts.map(([a, b]) => [+a.toFixed(6), +b.toFixed(6)]);
+    state.walk_m = pts.slice(1).reduce((s, p, i) => s + dist(pts[i], p), 0);
+    state.walk_source = file.name;
+    save(); renderCircles();
+  } catch { m.textContent = "This file has no track: export the hike as a GPX file and try again."; }
 }
 
 async function computeWalk() {
@@ -329,6 +354,7 @@ async function computeWalk() {
     if (!best) throw new Error("no route");
     state.walk = best.geometry.coordinates.map(([lo, la]) => [+la.toFixed(6), +lo.toFixed(6)]);
     state.walk_m = best.distance;
+    state.walk_source = "computed";
     save();
     renderCircles();
   } catch {
@@ -338,26 +364,123 @@ async function computeWalk() {
 
 // ---------------------------------------------------------------- 3. puzzles
 
-function renderPiecesEditor() {
-  const rows = ALL_IDS.map((id, k) => el("div", { class: "pday" }, el("span", {}, `J-${6 - k}`),
-    Object.entries(PIECE_LIB).map(([name, p]) => el("label", { class: "pchip" },
-      el("input", { type: "checkbox", checked: state.pieces[id].includes(name), onchange: (e) => {
-        const set = new Set(state.pieces[id]);
-        if (e.target.checked) set.add(name); else set.delete(name);
-        state.pieces[id] = Object.keys(PIECE_LIB).filter((n) => set.has(n));
-        save();
-      } }), `${p.label}`))));
-  $("pieces-ed").replaceChildren(el("p", { class: "hint" }, "Every piece she has received so far must be placed. Give at most one new piece per day."), ...rows);
+// rules the owner can add for a day (rows and columns first, as on the photo cards)
+const RULE_TYPES = { col_has: "{s} in column", row_has: "{s} in row", col_not: "no {s} in column",
+                     row_not: "no {s} in row", cell_is: "{s} on square" };
+const ROWCOL = ["col_has", "row_has", "col_not", "row_not"];
+const SYMBOL_EN = { triangle: "▲ triangle", circle: "● circle", dash: "— dash", cross: "✚ cross", star: "★ star" };
+const libPiece = (n) => parsePiece(n, PIECE_LIB[n].shape, PIECE_LIB[n].label);
+const symbolsOf = (names) => [...new Set(names.flatMap((n) => libPiece(n).shape.symbols.map((s) => s[2])))];
+const labelsMap = () => Object.fromEntries(Object.entries(PIECE_LIB).map(([k, v]) => [k, v.label]));
+
+/** Pieces only ever get added: whatever day k has, every later day has too. */
+function setPiece(k, name, on) {
+  ALL_IDS.forEach((id, j) => {
+    const set = new Set(state.pieces[id]);
+    if (on && j >= k) set.add(name);
+    if (!on && j <= k) set.delete(name);
+    state.pieces[id] = Object.keys(PIECE_LIB).filter((n) => set.has(n));
+  });
+  save(); renderPuzzles(k);
 }
 
-function renderPuzzles() {
-  renderPiecesEditor();
+/** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
+const configKey = (p) => JSON.stringify([planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only]);
+
+function pieceSvg(name) {
+  const pc = libPiece(name), S = 12, ns = "http://www.w3.org/2000/svg";
+  const h = Math.max(...pc.shape.cells.map((c) => c[0])) + 1, w = Math.max(...pc.shape.cells.map((c) => c[1])) + 1;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `-1 -1 ${w * S + 2} ${h * S + 2}`);
+  svg.setAttribute("width", w * S + 2); svg.setAttribute("height", h * S + 2);
+  svg.setAttribute("aria-hidden", "true");
+  for (const [r, c] of pc.shape.cells) {
+    const q = document.createElementNS(ns, "rect");
+    Object.entries({ x: c * S, y: r * S, width: S, height: S, fill: "currentColor", "fill-opacity": 0.25, stroke: "currentColor" }).forEach(([k, v]) => q.setAttribute(k, v));
+    svg.append(q);
+  }
+  for (const [r, c, s] of pc.shape.symbols) {
+    const t = document.createElementNS(ns, "text");
+    Object.entries({ x: c * S + S / 2, y: r * S + S * 0.82, "text-anchor": "middle", "font-size": 11, fill: "currentColor" }).forEach(([k, v]) => t.setAttribute(k, v));
+    t.textContent = SYMBOL_GLYPHS[s];
+    svg.append(t);
+  }
+  return svg;
+}
+
+/** The "Add a rule" form for day k. */
+function ruleForm(k, done) {
+  const id = ALL_IDS[k], syms = symbolsOf(state.pieces[id]);
+  const uid = `rule-${id}`;
+  const type = el("select", { id: `${uid}-t` }, Object.entries(RULE_TYPES).map(([t, txt]) => el("option", { value: t }, txt.replace("{s} ", "symbol ").replace("{s}", "symbol"))));
+  const sym = el("select", { id: `${uid}-s` }, syms.map((s) => el("option", { value: s }, SYMBOL_EN[s] || s)));
+  const where = el("input", { id: `${uid}-w`, autocomplete: "off", autocapitalize: "characters", placeholder: "B" });
+  const msg = el("p", { class: "err", role: "status" });
+  const hintFor = () => { where.placeholder = { col_has: "B", col_not: "B", row_has: "3", row_not: "3", cell_is: "C2" }[type.value]; };
+  type.onchange = hintFor; hintFor();
+  const add = () => {
+    const t = type.value, v = where.value.trim().toUpperCase();
+    let rule = null;
+    if (t.startsWith("col") && /^[A-I]$/.test(v)) rule = { type: t, symbol: sym.value, col: v };
+    if (t.startsWith("row") && /^(1[0-2]|[1-9])$/.test(v)) rule = { type: t, symbol: sym.value, row: Number(v) };
+    if (t === "cell_is" && /^[A-I](1[0-2]|[1-9])$/.test(v)) rule = { type: t, symbol: sym.value, cell: v };
+    if (!rule) {
+      msg.textContent = t.startsWith("col") ? "Write a column letter, A to I." : t.startsWith("row") ? "Write a row number, 1 to 12." : "Write a square like C2.";
+      where.setAttribute("aria-invalid", "true"); where.focus(); return;
+    }
+    (state.rules[id] ||= []).push(rule);
+    save(); done();
+  };
+  where.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  return el("div", { class: "ruleform" },
+    el("label", { class: "lbl", for: `${uid}-t` }, "Rule"), type,
+    el("div", { class: "two" }, el("div", {}, el("label", { class: "lbl", for: `${uid}-s` }, "Symbol"), sym),
+      el("div", {}, el("label", { class: "lbl", for: `${uid}-w` }, "Column, row or square"), where)),
+    msg,
+    el("div", { class: "row" }, el("button", { class: "btn btn--small", type: "button", onclick: add }, "Add this rule"),
+      el("button", { class: "btn btn--small btn--ghost", type: "button", onclick: () => done() }, "Cancel")));
+}
+
+/** One day: its pieces, the owner's rules, then the generated puzzle. */
+function dayBlock(k, d, stale) {
+  const id = ALL_IDS[k], names = state.pieces[id], before = k ? state.pieces[ALL_IDS[k - 1]] : [];
+  const chips = Object.keys(PIECE_LIB).map((n) => {
+    const on = names.includes(n), locked = before.includes(n);
+    return el("label", { class: "pchip", title: locked ? "Already given on an earlier day" : "" },
+      el("input", { type: "checkbox", checked: on, disabled: locked, onchange: (e) => setPiece(k, n, e.target.checked) }),
+      pieceSvg(n), PIECE_LIB[n].label, on && !locked && k ? el("span", { class: "new" }, "new") : null);
+  });
+  const rules = (state.rules[id] || []).map((r, i) => el("li", {}, el("span", { class: "stamp stamp--small" }, textFr(r, labelsMap())),
+    el("button", { class: "btn btn--small btn--ghost", type: "button", "aria-label": `Remove rule ${textFr(r, labelsMap())}`,
+                   onclick: () => { state.rules[id].splice(i, 1); save(); renderPuzzles(k); } }, "Remove")));
+  const formSlot = el("div");
+  const addRule = el("button", { class: "btn btn--small btn--ghost", type: "button", onclick: () => {
+    formSlot.replaceChildren(ruleForm(k, () => renderPuzzles(k)));
+    formSlot.querySelector("select").focus();
+  } }, "Add a rule");
+  const addPiece = el("button", { class: "btn btn--small btn--ghost", type: "button", onclick: () => {
+    const next = Object.keys(PIECE_LIB).find((n) => !names.includes(n));
+    if (next) setPiece(k, next, true);
+  }, disabled: names.length >= Object.keys(PIECE_LIB).length }, "Add a piece");
+  return el("section", { class: "dayblock", id: `day-${id}` },
+    el("h2", {}, `Day ${k + 1} `, el("small", {}, `J-${6 - k} · ${dayDate(k)}`)),
+    el("p", { class: "lbl" }, `Pieces (${names.length})`), el("div", { class: "pchips" }, chips),
+    el("p", { class: "lbl" }, "Your rules for this day"),
+    rules.length ? el("ul", { class: "myrules" }, rules) : el("p", { class: "hint" }, "None: the generator picks the rule."),
+    el("div", { class: "row" }, addPiece, addRule), formSlot,
+    d ? card(d, k, stale) : null);
+}
+
+function renderPuzzles(focusK) {
+  $("rows-cols").checked = !!state.rows_cols_only;
   const p = getPlan();
-  const stale = state.grids && p && !p.fatal && state.grids.planKey !== planKey(p);
-  const cards = $("cards");
-  if (!state.grids) { cards.replaceChildren(el("p", { class: "hint" }, "No puzzles yet: press “Generate puzzles”.")); return; }
-  const warn = stale ? el("div", { class: "msgs msgs--bad" }, el("h3", {}, "Out of date"), el("p", {}, "A radius changed since these puzzles were made. Generate them again.")) : null;
-  cards.replaceChildren(...[warn, ...state.grids.days.map(card)].filter(Boolean));
+  const stale = !!(state.grids && p && !p.fatal && state.grids.key !== configKey(p));
+  const byId = Object.fromEntries((state.grids?.days || []).map((d) => [d.id, d]));
+  const warn = stale ? el("div", { class: "msgs msgs--bad" }, el("h3", {}, "Out of date"),
+    el("p", {}, "A radius, a piece or a rule changed since these puzzles were made. Press “Generate puzzles” again.")) : null;
+  const empty = state.grids ? null : el("p", { class: "hint" }, "No puzzles yet: set the pieces and rules you want, then press “Generate puzzles”.");
+  $("cards").replaceChildren(...[warn, empty, ...ALL_IDS.map((id, k) => dayBlock(k, byId[id], stale))].filter(Boolean));
+  if (focusK != null) document.getElementById(`day-${ALL_IDS[focusK]}`)?.scrollIntoView({ block: "start" });
 }
 
 function generate(reroll) {
@@ -365,21 +488,22 @@ function generate(reroll) {
   const log = $("gen-log");
   if (!p || p.fatal || p.errors.length) { log.textContent = "Fix the circles first (step 2): every spot set and no problem listed."; return; }
   if (reroll) state.seed = Math.floor(Math.random() * 1e9);
-  const days = p.days.map((d, k) => ({ id: d.id, n: 6 - k, radius_km: d.radius_km, pieces: state.pieces[d.id] }));
+  const days = p.days.map((d, k) => ({ id: d.id, n: 6 - k, radius_km: d.radius_km, pieces: state.pieces[d.id], rules: state.rules[d.id] || [] }));
   log.textContent = "Generating 7 grids (10 to 60 seconds)…\n";
   $("gen-btn").disabled = $("reroll-btn").disabled = true;
   const w = new Worker(new URL("./puzzle/worker.js", import.meta.url), { type: "module" });
+  const key = configKey(p);
   w.onmessage = (e) => {
     if (e.data.log) { log.textContent += e.data.log + "\n"; log.scrollTop = log.scrollHeight; return; }
     w.terminate();
     $("gen-btn").disabled = $("reroll-btn").disabled = false;
-    if (e.data.error) { log.textContent += `\nCould not make the puzzles: ${e.data.error}\nTry “Other puzzles”, or change the pieces.`; return; }
-    state.grids = { seed: state.seed, planKey: planKey(p), digits: p.digits, days: e.data.done };
+    if (e.data.error) { log.textContent += `\nCould not make the puzzles: ${e.data.error}\nRemove or change a rule, or press “Other puzzles”.`; return; }
+    state.grids = { seed: state.seed, planKey: planKey(p), key, digits: p.digits, days: e.data.done };
     save();
     renderPuzzles();
   };
   w.onerror = () => { log.textContent += "\nThe generator crashed. Reload the page and try again."; $("gen-btn").disabled = $("reroll-btn").disabled = false; };
-  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed });
+  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed, allowed: state.rows_cols_only ? ROWCOL : null });
 }
 
 const parseName = (n) => [Number(n.slice(1)) - 1, n.charCodeAt(0) - 65];
@@ -423,16 +547,15 @@ function gridSvg(d, solved) {
   return svg;
 }
 
-function card(d, k) {
+function card(d, k, stale) {
   const msg = `${d.message.slice(0, 3)} ${d.message.slice(3)}`;
-  const labels = d.pieces.map((p) => PIECE_LIB[p]?.label || p).join(" ");
-  return el("article", { class: "card" },
-    el("div", { class: "card__head" }, el("h3", {}, `Day ${k + 1}`), el("span", { class: "card__msg" }, msg),
-      el("span", { class: "card__meta" }, `${dayDate(k)} · ${d.rows}×${d.cols} · pieces ${labels} · difficulty ${d.difficulty}`)),
+  return el("article", { class: `card${stale ? " is-stale" : ""}` },
+    el("div", { class: "card__head" }, el("h3", {}, "Puzzle"), el("span", { class: "card__msg" }, msg),
+      el("span", { class: "card__meta" }, `${d.rows}×${d.cols} · difficulty ${d.difficulty}`)),
     el("div", { class: "card__grids" },
       el("figure", {}, el("figcaption", {}, "What she gets"), gridSvg(d, false)),
       el("figure", {}, el("figcaption", {}, `Solved: the ${d.message.length} red squares stay visible`), gridSvg(d, true))),
-    el("div", { class: "card__rule" }, el("span", {}, "New rule for the photo card: "), el("br"), el("span", { class: "stamp" }, d.rule_fr),
+    el("div", { class: "card__rule" }, el("span", {}, "Rule for the photo card: "), el("br"), el("span", { class: "stamp" }, d.rule_fr),
       el("details", {}, el("summary", {}, `All rules in force (${d.rules_fr.length})`), el("ul", {}, d.rules_fr.map((r) => el("li", {}, r)))),
       d.alternatives_fr?.length ? el("details", {}, el("summary", {}, "Other rules that would also work"), el("ul", {}, d.alternatives_fr.slice(0, 6).map((r) => el("li", {}, r)))) : null));
 }
@@ -443,7 +566,7 @@ function readyCheck() {
   const p = getPlan();
   if (!p) return [null, `Set every spot in step 1 first (missing: ${missing().join(", ")}).`];
   if (p.fatal || p.errors.length) return [null, "Fix the problems listed in step 2 first."];
-  if (!state.grids || state.grids.planKey !== planKey(p)) return [null, "Generate the puzzles (step 3) first: the printed grids must match the radii."];
+  if (!state.grids || state.grids.key !== configKey(p)) return [null, "Generate the puzzles (step 3) again first: the printed grids must match the radii, pieces and rules."];
   return [p, null];
 }
 const extra = () => ({ words: Object.fromEntries([...state.days, state.home].map((d) => [d.id, d.words])),
@@ -513,7 +636,8 @@ function download(name, obj) {
 function printPack() {
   const [p, err] = readyCheck();
   if (err) { $("backup-msg").textContent = err; return; }
-  const pieces = Object.fromEntries(Object.entries(PIECE_LIB).map(([k, v]) => {
+  const used = new Set(state.pieces.j0);
+  const pieces = Object.fromEntries(Object.entries(PIECE_LIB).filter(([k]) => used.has(k)).map(([k, v]) => {
     const pc = parsePiece(k, v.shape, v.label);
     return [k, { label: v.label, cells: pc.shape.cells, symbols: pc.shape.symbols.map(([r, c, s]) => [[r, c], s]) }];
   }));
@@ -551,6 +675,26 @@ function start() {
     pm.textContent = `Done: fake crossings stay at least ${fmtM(best.gap)} from the home circle.`;
   };
   $("walk-btn").onclick = computeWalk;
+  $("gpx-file").onchange = (e) => { const f = e.target.files[0]; if (f) loadGpx(f); e.target.value = ""; };
+  $("home-radius").onchange = (e) => {
+    const v = Math.round(parseFloat(String(e.target.value).replace(",", ".")) * 10) / 10;
+    state.home_radius_km = v > 0 ? v : null;
+    e.target.value = state.home_radius_km ?? "";
+    invalidate(); save(); drawPlacesMap(true);
+  };
+  $("box-add").onclick = () => {
+    if (state.boxes.length >= MAX_BOXES) return;
+    const id = "ABCDEF"[state.boxes.length];
+    state.boxes.push({ id, lat: null, lon: null, hint: "" });
+    invalidate(); save(); renderPlaces(); drawPlacesMap(false);
+  };
+  $("box-remove").onclick = () => {
+    if (state.boxes.length <= 1) return;
+    const gone = state.boxes.pop().id;
+    for (const d of state.days) if (d.box === gone) d.box = state.boxes[0].id;
+    invalidate(); save(); renderPlaces(); drawPlacesMap(false);
+  };
+  $("rows-cols").onchange = (e) => { state.rows_cols_only = e.target.checked; save(); renderPuzzles(); };
   $("gen-btn").onclick = () => generate(false);
   $("reroll-btn").onclick = () => generate(true);
   $("preview-btn").onclick = preview;

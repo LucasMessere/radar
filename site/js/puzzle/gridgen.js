@@ -116,9 +116,10 @@ function countSolutions(grid, pieces, message, chars, cons, allowFlip, formatRul
   return pr.solve({ cap: COUNT_CAP, nodeLimit: 3_000_000 });
 }
 
-function uniqueRules(sols, target, names, rng) {
+function uniqueRules(sols, target, names, rng, allowed = null) {
   const scored = [];
   for (const c of candidates(target, names)) {
+    if (allowed && !allowed.has(c.type)) continue;
     if (sols.filter((s) => check(c, s)).length === 1) scored.push([PREFERENCE[c.type], rng.random(), c]);
   }
   scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -127,6 +128,7 @@ function uniqueRules(sols, target, names, rng) {
 
 /** Which rule makes the day impossible? Returns [explain(name), blamed rules] or null. */
 function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims, shapes = 40) {
+  // imposed: the owner's rules for this day (array)
   const grids = [];
   for (let i = 0; i < shapes * 3 && grids.length < shapes; i++) {
     const g = makeShape(area, style, rng, ...minDims);
@@ -135,7 +137,7 @@ function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, mi
   if (!grids.length) return [() => `No grid shape of ${area} squares fits (at most ${MAX_ROWS} x ${MAX_COLS}). Use fewer or smaller pieces.`, []];
   const possible = (rules) => grids.some((g) => new Problem(g, pieces, H, allowFlip, rules).solve({ cap: 1, rng, nodeLimit: 60000 }).solutions.length);
   if (!possible([])) return [() => "Even without any rule, the pieces do not fit the grid shapes tried.", []];
-  const rules = [...prev, ...(imposed ? [imposed] : [])];
+  const rules = [...prev, ...imposed];
   const alone = rules.filter((c) => !possible([c]));
   if (alone.length) return [(name) => `This rule is impossible on its own with these pieces: ${alone.map((c) => `"${name(c)}"`).join("; ")}.`, alone];
   for (let k = 1; k < rules.length; k++) {
@@ -148,15 +150,18 @@ function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, mi
   return null;
 }
 
-/** One day: try up to `attempts` grids, keep up to `pool` valid ones, return the best. */
+/** One day: try up to `attempts` grids, keep up to `pool` valid ones, return the best.
+ *  imposed: the owner's rules for this day (one rule object or an array). allowed: Set of rule
+ *  types the generator may pick by itself (null = any). */
 export function generateDay(o) {
-  const { dayId, pieces, message, pattern, prev, rng, style = "mixed", allowFlip = false, imposed = null,
+  const { dayId, pieces, message, pattern, prev, rng, style = "mixed", allowFlip = false,
           formatRule = true, attempts = 1500, pool = 6, minDifficulty = 0, minCounts, minDims = [3, 3],
-          auto = false, labels = {}, log = () => {} } = o;
+          auto = false, labels = {}, allowed = null, log = () => {} } = o;
+  const imposed = o.imposed == null ? [] : [].concat(o.imposed);
   const H = message.length;
   const area = pieces.reduce((a, p) => a + p.area, 0) + H;
   const names = pieces.map((p) => p.name);
-  const base = [...prev, ...(imposed ? [imposed] : [])];
+  const base = [...prev, ...imposed];
   const name = (c) => textFr(c, labels);
   let lastReason = "no grid shape found", notEnough = null;
   const found = [];
@@ -171,18 +176,18 @@ export function generateDay(o) {
     if (before.aborted || before.truncated) { lastReason = "too many solutions (grid too loose)"; continue; }
     const sols = before.solutions;
     let rule, alts, extras = [];
-    if (imposed) {
-      if (sols.length === 1) { rule = imposed; alts = []; }
-      else {
-        const fixes = uniqueRules(sols, target, names, rng);
-        lastReason = `the imposed rule leaves ${sols.length} solutions`;
+    if (imposed.length) {
+      rule = imposed[0]; extras = imposed.slice(1); alts = [];
+      if (sols.length > 1) {
+        const fixes = uniqueRules(sols, target, names, rng, allowed);
+        lastReason = `your rules leave ${sols.length} solutions`;
         if (!fixes.length) continue;
         if (!auto) { if (!notEnough || sols.length < notEnough[0]) notEnough = [sols.length, fixes]; continue; }
-        rule = imposed; alts = fixes.slice(1); extras = [fixes[0]];
+        alts = fixes.slice(1); extras = [...extras, fixes[0]];
       }
     } else {
       if (sols.length < 2) { lastReason = "already unique without a new rule"; continue; }
-      const scored = uniqueRules(sols, target, names, rng);
+      const scored = uniqueRules(sols, target, names, rng, allowed);
       if (!scored.length) { lastReason = `${sols.length} solutions and no single new rule makes it unique`; continue; }
       rule = scored[0]; alts = scored.slice(1);
     }
@@ -195,7 +200,7 @@ export function generateDay(o) {
   if (!found.length) {
     if (notEnough) {
       const [count, fixes] = notEnough;
-      throw new RuleError(`${dayId}: your rule "${name(imposed)}" is not enough: at best it still leaves ${count} solutions. ` +
+      throw new RuleError(`${dayId}: your rules (${imposed.map(name).join("; ")}) are not enough: at best it still leaves ${count} solutions. ` +
         `Together with yours, any of these would make it unique: ${fixes.slice(0, 6).map(name).join("; ")}. ` +
         "Tick \"add a rule automatically\" to keep yours and add the best one, or remove your rule.");
     }
@@ -203,7 +208,7 @@ export function generateDay(o) {
       const b = diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims);
       if (b) {
         const [explain, blamed] = b;
-        const E = imposed && blamed.includes(imposed) ? RuleError : Error;
+        const E = blamed.some((c) => imposed.includes(c)) ? RuleError : Error;
         throw new E(`${dayId}: 0 solutions. ${explain(name)}`);
       }
     }
@@ -219,7 +224,7 @@ export function generateDay(o) {
 /** Every day in order (rules accumulate). If a day gets stuck, restart the chain.
  *  days: [{id, pieces:[Piece], message, pattern, constraint?}] */
 export function generateAll(days, rng, { style = "mixed", allowFlip = false, formatRule = true, restarts = 12,
-                                         auto = false, labels = {}, minCounts, log = () => {} } = {}) {
+                                         auto = false, labels = {}, minCounts, allowed = null, log = () => {} } = {}) {
   let last = null;
   for (let attempt = 0; attempt < restarts; attempt++) {
     if (attempt) log(`restarting the whole chain (try ${attempt + 1}/${restarts}): ${last.message}`);
@@ -228,8 +233,8 @@ export function generateAll(days, rng, { style = "mixed", allowFlip = false, for
     try {
       for (const d of days) {
         const r = generateDay({ dayId: d.id, pieces: d.pieces, message: d.message, pattern: d.pattern, prev, rng,
-          style: d.style || style, allowFlip, imposed: d.constraint || null, formatRule, minDifficulty: md,
-          minDims: dims, auto, labels, minCounts, log });
+          style: d.style || style, allowFlip, imposed: d.constraints || d.constraint || null, formatRule, minDifficulty: md,
+          minDims: dims, auto, labels, minCounts, allowed, log });
         out.push(r);
         prev = r.allConstraints; md = r.difficulty; dims = [r.grid.rows, r.grid.cols];
       }

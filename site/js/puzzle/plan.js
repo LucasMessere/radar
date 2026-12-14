@@ -93,14 +93,14 @@ export function computePlan(cfg) {
   }
   if (errors.length) return { errors, warnings, fatal: true };
 
-  // 1) home radius rounded to 0.1 km; boxes snapped onto that circle
+  // 1) home radius (the owner's, or the boxes' average) rounded to 0.1 km; boxes snapped onto that circle
   const raw = cfg.boxes.map((b) => dist(home, [b.lat, b.lon]));
-  const R7 = Math.round(raw.reduce((a, b) => a + b, 0) / raw.length / 100) * 100;
+  const R7 = Math.round((cfg.home_radius_m || raw.reduce((a, b) => a + b, 0) / raw.length) / 100) * 100;
   const snapped = {};
   cfg.boxes.forEach((b, i) => {
     const p = snapToCircle(home, [b.lat, b.lon], R7), shift = Math.abs(raw[i] - R7);
     snapped[b.id] = { id: b.id, lat: p[0], lon: p[1], shift_m: round1(shift), chosen: [b.lat, b.lon], hint: b.hint || "" };
-    if (shift > s.max_snap_m) warnings.push(`box ${b.id} moves ${Math.round(shift)} m to reach the home circle (more than ${s.max_snap_m} m): pick spots at about the same distance from home`);
+    if (shift > s.max_snap_m) warnings.push(`box ${b.id} moves ${Math.round(shift)} m to reach the home circle (more than ${s.max_snap_m} m): pick a spot closer to the home circle`);
   });
   // 2) day radii to their box
   const days = cfg.days.map((d) => {
@@ -146,22 +146,17 @@ export function computePlan(cfg) {
   };
 }
 
-/** Try every way to give each box two days; best pairings first (fake crossings far from the home circle). */
+/** Try every way to give each box at least two days; best first (fake crossings far from the home circle). */
 export function autoPair(cfg, top = 3) {
-  const ids = cfg.days.map((d) => d.id), boxIds = cfg.boxes.map((b) => b.id);
-  if (ids.length !== 2 * boxIds.length) throw new Error(`best pairing needs exactly 2 days per box (${ids.length} days, ${boxIds.length} boxes)`);
-  const pairings = (rest) => {
-    if (!rest.length) return [[]];
-    const out = [], a = rest[0];
-    for (let k = 1; k < rest.length; k++) for (const tail of pairings([...rest.slice(1, k), ...rest.slice(k + 1)])) out.push([[a, rest[k]], ...tail]);
-    return out;
-  };
-  const perms = (arr) => (arr.length <= 1 ? [arr] : arr.flatMap((x, i) => perms([...arr.slice(0, i), ...arr.slice(i + 1)]).map((p) => [x, ...p])));
+  const ids = cfg.days.map((d) => d.id), boxIds = cfg.boxes.map((b) => b.id), nb = boxIds.length;
+  if (!nb || ids.length < 2 * nb) throw new Error(`each box needs at least 2 places (${ids.length} places, ${nb} boxes)`);
   const minAngle = { ...DEFAULTS, ...(cfg.settings || {}) }.min_angle_deg;
   const results = [];
-  for (const pairs of pairings(ids)) for (const perm of perms(boxIds)) {
-    const assign = {};
-    pairs.forEach(([x, y], k) => { assign[x] = perm[k]; assign[y] = perm[k]; });
+  for (let code = 0; code < nb ** ids.length; code++) {
+    const assign = {}, count = new Array(nb).fill(0);
+    let c = code;
+    for (const id of ids) { const b = c % nb; c = Math.floor(c / nb); assign[id] = boxIds[b]; count[b]++; }
+    if (count.some((n) => n < 2)) continue;
     const p = computePlan({ ...cfg, walk: null, days: cfg.days.map((d) => ({ ...d, box: assign[d.id] })) });
     if (p.fatal) continue;
     const gaps = p.crossings.filter((c) => !c.box).map((c) => c.home_gap_m), angles = p.crossings.filter((c) => c.box).map((c) => c.angle_deg);

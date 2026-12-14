@@ -155,3 +155,15 @@ input[type="checkbox"] { width: 24px; min-height: 24px; height: 24px; accent-col
   .step b { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
+
+/* ---------- per-day puzzle blocks ---------- */
+.dayblock { margin-top: 28px; }
+.pchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pchip svg { color: inherit; }
+.pchip:has(input:disabled) { opacity: .75; cursor: default; }
+.pchip .new { font-size: 16px; border: 1px solid currentColor; padding: 0 4px; margin-left: 2px; }
+.myrules { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 6px; }
+.myrules li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.stamp--small { font-size: 22px; transform: none; }
+.ruleform { border: 2px dashed var(--ink); padding: 8px 12px; margin: 8px 0; max-width: 520px; }
+.card.is-stale { opacity: .55; }

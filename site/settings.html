@@ -44,14 +44,21 @@
 
     <h2>Home <small>(day 7, 13 January)</small></h2>
     <div id="home-ed"></div>
+    <label class="lbl" for="home-radius">Home circle radius (km)</label>
+    <input id="home-radius" type="text" inputmode="decimal" placeholder="1.3" autocomplete="off" aria-describedby="home-radius-help">
+    <p class="hint" id="home-radius-help">The circle centred on home that goes through every box (0.1 km steps: it is the last day's answer). Leave empty to use the boxes' average distance.</p>
 
     <h2>Box spots</h2>
-    <p class="hint">Pick 3 spots at about the same distance from home (for example 1.3 km). They are moved a few metres onto one circle around home. Tap “Pick on map”, then tap the map.</p>
+    <p class="hint">Each box sits on the home circle (red dashed line on the map); a spot a few metres off is moved onto it. Tap “Pick on map”, then tap the map. The hint can stay empty for now.</p>
     <div class="map" id="map-places"></div>
     <div id="boxes-ed"></div>
+    <div class="row">
+      <button class="btn btn--small btn--ghost" id="box-add" type="button">Add a box</button>
+      <button class="btn btn--small btn--ghost" id="box-remove" type="button">Remove the last box</button>
+    </div>
 
     <h2>Photo places <small>(days 1 to 6)</small></h2>
-    <p class="hint">Each place points to one box: its circle goes through that box. Two places per box. “Best pairing” chooses the safest one for you.</p>
+    <p class="hint">Each place points to one box: its circle goes through that box. Every box needs at least two places. “Best pairing” chooses the safest one for you.</p>
     <div class="row">
       <label class="lbl lbl--inline" for="start-date">First day</label>
       <input id="start-date" type="date">
@@ -74,18 +81,20 @@
     <div class="legend" aria-hidden="true"><span class="k k--day"></span> day circle <span class="k k--home"></span> home circle <span class="k k--box"></span> box <span class="k k--decoy"></span> fake crossing <span class="k k--walk"></span> walk</div>
     <table class="radii" id="radii"></table>
     <h2>The walk</h2>
-    <p class="hint">Home → the 3 boxes → home, on footpaths (OpenStreetMap walking route). Shown to her on day 7.</p>
-    <div class="row"><button class="btn btn--ghost" id="walk-btn">Compute the walk</button><span id="walk-msg" role="status"></span></div>
+    <p class="hint">Shown to her on day 7, with live GPS. Load the GPX file of your hike (it must pass by every box), or let the page compute one on footpaths.</p>
+    <div class="row">
+      <label class="btn" for="gpx-file">Load GPX file</label>
+      <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+      <button class="btn btn--ghost" id="walk-btn">Compute the walk</button>
+    </div>
+    <p id="walk-msg" role="status"></p>
     <div class="next"><button class="btn" data-go="puzzles">Next: puzzles</button></div>
   </section>
 
   <!-- 3 PUZZLES -->
   <section class="tab" id="tab-puzzles" hidden>
-    <p class="lead">One grid per day. When the pieces are placed, exactly 7 squares stay visible: the day and the radius. Each day adds a rule (drawn on the photo card) so there is only one solution.</p>
-    <details class="pieces-box">
-      <summary>Pieces given each day</summary>
-      <div id="pieces-ed"></div>
-    </details>
+    <p class="lead">One grid per day. Once the pieces are placed, only the squares giving the day and the radius stay visible. Each day adds a rule (drawn on the photo card) so there is only one solution. Pieces only ever add up: a piece given one day stays in every later grid.</p>
+    <label class="check"><input type="checkbox" id="rows-cols"> Rules the generator picks: rows and columns only</label>
     <div class="row">
       <button class="btn" id="gen-btn">Generate puzzles</button>
       <button class="btn btn--ghost" id="reroll-btn">Other puzzles</button>
