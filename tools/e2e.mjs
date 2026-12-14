@@ -102,5 +102,25 @@ await shot("final", 800);
 await page.reload();
 await page.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
 const resumed = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `radar.${NAME}.v1`);
-console.log(JSON.stringify({ errors, resumedBoxes: resumed.boxes, found: resumed.found }));
+// resume code: carry the progress to a fresh browser (empty storage) with the code only
+const KEY = `radar.${NAME}.v1`;
+const resumeCode = await page.evaluate((key) => import("./js/state.js")
+  .then((m) => m.encodeResume(JSON.parse(localStorage.getItem(key)))), KEY);
+const ctx2 = await browser.newContext({ viewport: { width: vw, height: vh } });
+const p2 = await ctx2.newPage();
+p2.on("pageerror", (e) => errors.push("fresh browser: " + e));
+await p2.goto(page.url());
+await p2.click("text=Allumer le radar");
+await p2.waitForTimeout(1500);
+await p2.click("#menu-btn");
+await p2.fill("#resume-in", resumeCode.slice(0, -1) + (resumeCode.endsWith("A") ? "B" : "A"));
+await p2.click("#resume-go");
+const badMsg = await p2.textContent("#resume-msg");
+await p2.fill("#resume-in", resumeCode.toLowerCase());
+await Promise.all([p2.waitForEvent("load"), p2.click("#resume-go")]);
+await p2.waitForTimeout(1500);
+const moved = await p2.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
+const same = JSON.stringify([moved.found, moved.boxes]) === JSON.stringify([resumed.found, resumed.boxes]);
+console.log(JSON.stringify({ errors, resumedBoxes: resumed.boxes, found: resumed.found,
+  resumeCode, typoRejected: /invalide/i.test(badMsg), resumeCodeWorks: same }));
 await browser.close();
