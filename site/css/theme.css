@@ -1,0 +1,31 @@
+/* Palettes: 2 colours + 1 signal colour. Everything else is dither patterns of these.
+   Switch with <html data-palette="ink|phosphor|mac">. */
+@font-face {
+  font-family: "VT323";
+  /* subset (Latin + French + punctuation), 21 KB; the full TTF stays as a fallback and for the print PDFs */
+  src: url("../fonts/VT323-subset.woff2") format("woff2"), url("../fonts/VT323-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root,
+:root[data-palette="ink"] {
+  --paper: #e9e1cc;   /* ecru paper */
+  --ink: #1b1f3a;     /* blue-black ink */
+  --signal: #d7263d;  /* beeps, errors */
+  --muted: #6b6a73;   /* only for disabled text */
+  color-scheme: light;
+}
+:root[data-palette="phosphor"] {
+  --paper: #07100a;
+  --ink: #7cff9b;
+  --signal: #ffd23f;
+  --muted: #3d7a4c;
+  color-scheme: dark;
+}
+:root[data-palette="mac"] {
+  --paper: #ffffff;
+  --ink: #000000;
+  --signal: #e0001b;
+  --muted: #777777;
+  color-scheme: light;
+}
