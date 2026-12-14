@@ -1,0 +1,128 @@
+// Exact-cover solver with visible cells (port of generator/solver.py).
+// Cells are decided in reading order: the first free cell is either visible or the first cell of
+// a piece placement, so every solution is visited exactly once (exact count). Identical pieces
+// form one "kind" with a count. Format rule: pattern[k] = characters allowed for the k-th
+// visible cell; chars = printed character of each cell.
+import { Solution, check, checkAll } from "./constraints.js";
+import { parseCellName, placementsFor } from "./polyomino.js";
+
+const STATIC = new Set(["cell_visible", "cell_is", "col_not", "row_not"]);
+
+function staticViolation(c, pl) {
+  switch (c.type) {
+    case "cell_visible": return pl.cells.includes(parseCellName(c.cell));
+    case "cell_is": {
+      const k = parseCellName(c.cell);
+      if (!pl.cells.includes(k)) return false;
+      const s = pl.symbols.find((x) => x[0] === k);
+      return !s || s[1] !== c.symbol;
+    }
+    case "col_not": {
+      const col = c.col.toUpperCase().charCodeAt(0) - 65;
+      return pl.symbols.some(([k, s]) => k % 16 === col && s === c.symbol);
+    }
+    case "row_not": return pl.symbols.some(([k, s]) => Math.floor(k / 16) === c.row - 1 && s === c.symbol);
+    default: return false;
+  }
+}
+
+export class Problem {
+  /** chars: Map cell -> char (or null); pattern: array of Sets (or null). */
+  constructor(grid, pieces, nHoles, allowFlip = false, constraints = [], chars = null, pattern = null) {
+    this.grid = grid; this.pieces = pieces; this.nHoles = nHoles;
+    this.constraints = [...constraints]; this.chars = chars; this.pattern = pattern;
+    this.order = grid.cells;
+    this.index = new Map(this.order.map((k, i) => [k, i]));
+    const area = pieces.reduce((a, p) => a + p.area, 0) + nHoles;
+    if (area !== grid.area) throw new Error(`grid area ${grid.area} != pieces ${area - nHoles} + visible ${nHoles}`);
+
+    const sigs = [], kindShapes = [];
+    this.kindNames = []; this.kindCount = [];
+    for (const p of pieces) {
+      const sig = p.signature(allowFlip);
+      const k = sigs.indexOf(sig);
+      if (k >= 0) { this.kindNames[k].push(p.name); this.kindCount[k]++; }
+      else { sigs.push(sig); this.kindNames.push([p.name]); this.kindCount.push(1); kindShapes.push(p.orientations(allowFlip)); }
+    }
+    // early checks: a rule is checked as soon as every piece kind it mentions is placed
+    const kindSyms = kindShapes.map((shapes) => new Set(shapes[0].symbols.map((s) => s[2])));
+    this.early = kindShapes.map(() => []);
+    for (const c of this.constraints) {
+      if (STATIC.has(c.type)) continue;
+      let need;
+      if (c.type.startsWith("piece_")) need = this.kindNames.map((n, k) => (n.includes(c.piece) ? k : -1)).filter((k) => k >= 0);
+      else {
+        const syms = [c.symbol, c.symbol2].filter(Boolean);
+        need = kindSyms.map((ks, k) => (syms.some((s) => ks.has(s)) ? k : -1)).filter((k) => k >= 0);
+      }
+      for (const k of need) this.early[k].push([c, need]);
+    }
+    const stat = this.constraints.filter((c) => STATIC.has(c.type));
+    this.forbidden = new Set(stat.filter((c) => c.type === "cell_is").map((c) => parseCellName(c.cell)));
+    this.at = this.order.map(() => []);
+    kindShapes.forEach((shapes, k) => {
+      for (const pl of placementsFor(grid, k, shapes)) {
+        if (stat.some((c) => staticViolation(c, pl))) continue;
+        pl.idx = pl.cells.map((cell) => this.index.get(cell));
+        this.at[Math.min(...pl.idx)].push(pl);
+      }
+    });
+  }
+
+  /** Enumerate solutions (stop after cap). rng = random order (to draw a random solution). */
+  solve({ cap = 2, nodeLimit = 0, rng = null } = {}) {
+    const res = { solutions: [], count: 0, truncated: false, nodes: 0, aborted: false };
+    const n = this.order.length, H = this.nHoles;
+    const covered = new Uint8Array(n);
+    const remaining = [...this.kindCount];
+    const chosen = [], holes = [];
+    const { order, chars, pattern, at, forbidden, early, grid, kindNames, constraints } = this;
+    const STOP = {};
+
+    const earlyOk = (kind) => {
+      let sol = null;
+      for (const [c, need] of early[kind]) {
+        if (need.some((k) => remaining[k])) continue;
+        sol ||= new Solution(grid, chosen, [], kindNames);
+        if (!check(c, sol)) return false;
+      }
+      return true;
+    };
+    const leaf = () => {
+      const sol = new Solution(grid, [...chosen], holes.map((i) => order[i]), kindNames);
+      if (!checkAll(constraints, sol)) return;
+      res.count++; res.solutions.push(sol);
+      if (res.count >= cap) { res.truncated = true; throw STOP; }
+    };
+    const rec = (from) => {
+      res.nodes++;
+      if (nodeLimit && res.nodes > nodeLimit) { res.aborted = true; throw STOP; }
+      let i = from;
+      while (i < n && covered[i]) i++;
+      if (i === n) { leaf(); return; }
+      const options = [];
+      if (holes.length < H && !forbidden.has(order[i]) && (!pattern || pattern[holes.length].has(chars.get(order[i])))) options.push(null);
+      for (const pl of at[i]) if (remaining[pl.kind] && pl.idx.every((j) => !covered[j])) options.push(pl);
+      if (rng) rng.shuffle(options);
+      for (const opt of options) {
+        if (opt === null) {
+          holes.push(i); covered[i] = 1;
+          rec(i + 1);
+          covered[i] = 0; holes.pop();
+        } else {
+          remaining[opt.kind]--; chosen.push(opt);
+          if (!remaining[opt.kind] && early[opt.kind].length && !earlyOk(opt.kind)) {
+            chosen.pop(); remaining[opt.kind]++;
+            continue;
+          }
+          for (const j of opt.idx) covered[j] = 1;
+          rec(i + 1);
+          for (const j of opt.idx) covered[j] = 0;
+          chosen.pop(); remaining[opt.kind]++;
+        }
+      }
+    };
+    try { rec(0); } catch (e) { if (e !== STOP) throw e; }
+    return res;
+  }
+}

@@ -91,11 +91,13 @@ def compute(cfg: dict, base_dir: Path, walk_override=None) -> dict:
         r = geo.dist(c, (b["lat"], b["lon"]))
         out_days.append({"id": d["id"], "name": d["name"], "lat": d["lat"], "lon": d["lon"],
                          "match_km": d.get("match_km", s["match_km"]), "box": d["box"],
-                         "photo": d.get("photo"), "radius_m": r, "radius_km": round(r / 1000, 1)})
+                         "photo": d.get("photo"), "words": d.get("words", ""),
+                         "radius_m": r, "radius_km": round(r / 1000, 1)})
     home_day = {"id": cfg["home"].get("id", "j0"), "name": cfg["home"].get("name", "Home"),
                 "lat": home[0], "lon": home[1],
                 "match_km": cfg["home"].get("match_km", s["match_km"]), "box": None,
-                "photo": cfg["home"].get("photo"), "radius_m": R7, "radius_km": round(R7 / 1000, 1)}
+                "photo": cfg["home"].get("photo"), "words": cfg["home"].get("words", ""),
+                "radius_m": R7, "radius_km": round(R7 / 1000, 1)}
 
     # 3) every crossing between day circles
     crossings = []

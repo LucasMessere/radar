@@ -1,0 +1,97 @@
+{
+ "v": 1,
+ "start_date": "2027-01-07",
+ "final_message": "Bravo (test)",
+ "seed": 2027,
+ "home": {
+  "id": "j0",
+  "name": "Maison test",
+  "lat": 50.492,
+  "lon": 5.864,
+  "label": "",
+  "words": "maison, chez nous",
+  "match_km": 0.3
+ },
+ "boxes": [
+  {
+   "id": "A",
+   "lat": 50.510087,
+   "lon": 5.864,
+   "hint": "au pied du grand chene"
+  },
+  {
+   "id": "B",
+   "lat": 50.500951,
+   "lon": 5.888315,
+   "hint": "derriere le banc"
+  },
+  {
+   "id": "C",
+   "lat": 50.482985,
+   "lon": 5.888465,
+   "hint": "dans le muret"
+  }
+ ],
+ "days": [
+  {
+   "id": "j6",
+   "name": "Gare des Guillemins",
+   "lat": 50.6245,
+   "lon": 5.5667,
+   "label": "",
+   "words": "gare, guillemins",
+   "match_km": 1.0,
+   "box": "A"
+  },
+  {
+   "id": "j5",
+   "name": "Citadelle de Namur",
+   "lat": 50.4598,
+   "lon": 4.8618,
+   "label": "",
+   "words": "",
+   "match_km": 1.5,
+   "box": "A"
+  },
+  {
+   "id": "j4",
+   "name": "Atomium",
+   "lat": 50.8949,
+   "lon": 4.3415,
+   "label": "",
+   "words": "",
+   "match_km": 1.5,
+   "box": "B"
+  },
+  {
+   "id": "j3",
+   "name": "Vrijthof Maastricht",
+   "lat": 50.8489,
+   "lon": 5.6893,
+   "label": "",
+   "words": "",
+   "match_km": 1.0,
+   "box": "C"
+  },
+  {
+   "id": "j2",
+   "name": "Cathedrale d'Aix",
+   "lat": 50.7747,
+   "lon": 6.0839,
+   "label": "",
+   "words": "",
+   "match_km": 1.0,
+   "box": "C"
+  },
+  {
+   "id": "j1",
+   "name": "Durbuy",
+   "lat": 50.3527,
+   "lon": 5.4565,
+   "label": "",
+   "words": "",
+   "match_km": 2.0,
+   "box": "B"
+  }
+ ]
+}

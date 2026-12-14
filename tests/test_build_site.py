@@ -64,3 +64,24 @@ def test_browser_code_decrypts(built, tmp_path):
     res = json.loads(out)
     assert all(d["ok"] and d["wrongRejected"] for d in res["days"])
     assert res["norm"] == ["12.4", "12.4", None, "2.0"]
+
+
+def test_accepted_words_match_the_website(tmp_path):
+    """Python and the website must turn the same words into the same fingerprints."""
+    import hashlib
+    from generator.build_site import norm_words, words_block
+    assert norm_words("  Musée de l'Ours-Brun! ") == "musee de l ours brun"
+    assert norm_words("l'Église") == "l eglise"
+    blk = words_block("musée, ours,  , Ours-Brun")
+    assert len(blk["words"]) == 3
+    want = hashlib.sha256(f"{blk['words_salt']}|ours brun".encode()).hexdigest()[:32]
+    assert want in blk["words"]
+    js = (
+        'import { wordHash, normWords } from "./site/js/words.js";'
+        f'const h = await wordHash({json.dumps(blk["words_salt"])}, "OURS  brun!");'
+        'console.log(JSON.stringify([h, normWords("l\'Église")]));'
+    )
+    root = Path(__file__).resolve().parent.parent
+    r = subprocess.run(["node", "--input-type=module", "-e", js], cwd=root, capture_output=True, text=True, encoding="utf-8")
+    h, n = json.loads(r.stdout)
+    assert h in blk["words"] and n == "l eglise"

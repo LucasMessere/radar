@@ -181,6 +181,11 @@ def cmd_grids(a):
 def cmd_print(a):
     from . import printing
     cfg_dir, out = paths(a)
+    if a.pack:
+        # print pack downloaded from the website's settings page (plan + grids in one file)
+        pack = json.loads(Path(a.pack).read_text(encoding="utf-8"))
+        printing.make_all(pack["grids"], pack["plan"], cfg_dir, out, dither=a.dither, stl=a.stl, paper=a.paper)
+        return
     grids = load_json(out / "grids.json", "grids" + (" --test" if a.test else ""))
     plan = load_json(out / "plan.json", "plan" + (" --test" if a.test else ""))
     printing.make_all(grids, plan, cfg_dir, out, dither=a.dither, stl=a.stl, paper=a.paper)
@@ -220,6 +225,7 @@ def main(argv=None):
     p.add_argument("--dither", action="store_true", help="1-bit dithered photos")
     p.add_argument("--stl", action="store_true", help="also 3D-printable pieces")
     p.add_argument("--paper", choices=["A4", "A5"], default="A4")
+    p.add_argument("--pack", help="print pack downloaded from the website's settings page")
     p.set_defaults(fn=cmd_print)
     p = sub.add_parser("build-site", help="encrypted game data for the website")
     p.add_argument("--test", action="store_true")

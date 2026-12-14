@@ -8,12 +8,15 @@ import { Store, encodeResume, decodeResume } from "./state.js";
 import { searchAll, suggest } from "./search.js";
 import { beep, sound, unlockAudio } from "./audio.js";
 import { dist, fmtDist } from "./geo.js";
+import { matchesWords } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
 const TEST_NAME = new URLSearchParams(location.search).get("test");
 const TEST = TEST_NAME !== null;
-// ?test=rehearsal loads the private test game (built with --rehearsal, never published)
-const TEST_FILE = TEST_NAME === "rehearsal" ? "rehearsal" : "test";
+// ?test=rehearsal loads the private test game (built with --rehearsal, never published);
+// ?test=preview loads the game the owner just built on the settings page (kept on his device only)
+const TEST_FILE = ["rehearsal", "preview"].includes(TEST_NAME) ? TEST_NAME : "test";
+const PREVIEW_KEY = "radar.preview.game";
 const DATA_URL = TEST ? `data/game.${TEST_FILE}.enc.json` : "data/game.enc.json";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const WIDE = matchMedia("(min-width: 768px)"); // PC / iPad: side panel instead of bottom sheet
@@ -227,8 +230,8 @@ function renderDay(k) {
     const inside = blk.lat >= b[0] && blk.lat <= b[1] && blk.lon >= b[2] && blk.lon <= b[3];
     return inside && dist([b[0], b[2]], [b[1], b[3]]) <= blk.match_km * 2000 + 500;
   };
-  const check = (results) => {
-    const hit = results.find(matches);
+  const check = async (results, typed = "") => {
+    const hit = results.find(matches) || (typed && await matchesWords(typed, blk.words_salt, blk.words));
     if (hit) {
       store.data.found[k] = true; store.save();
       say(`Lieu confirmé : ${blk.name}.`);
@@ -270,13 +273,15 @@ function renderDay(k) {
     if (q.length < 2) { input.focus(); return; }
     clearTimeout(timer); ctrl?.abort();
     go.disabled = true; go.textContent = "Recherche…";
+    // one of the owner's accepted words for this place: no need to ask the map
+    if (await matchesWords(q, blk.words_salt, blk.words)) { check([], q); return; }
     let results;
     try { results = await searchAll(q); }
     catch {
       msg.replaceChildren(el("p", {}, "Recherche impossible pour l'instant : vérifie la connexion, puis réessaie."));
       return;
     } finally { go.disabled = false; go.textContent = "Chercher"; }
-    check(results);
+    check(results, q);
   } }, el("label", { class: "lbl", for: "place" }, "Où a été prise la photo ?"), el("div", { class: "field" }, input, go), sugg,
      el("p", { class: "hint" }, "Choisis une suggestion ou appuie sur Chercher."));
   msg.id = "place-msg";
@@ -527,6 +532,16 @@ function openMenu() {
   $("menu").showModal();
 }
 
+/** Hidden door to the owner's settings page: press and hold the "Radar" title for 3 seconds. */
+function wireSecret() {
+  const t = document.querySelector(".hud__name");
+  let timer = null;
+  const stop = () => clearTimeout(timer);
+  t.addEventListener("pointerdown", () => { stop(); timer = setTimeout(() => { location.href = "settings.html"; }, 3000); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) t.addEventListener(ev, stop);
+  t.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+
 function wireMenu() {
   $("menu-btn").onclick = openMenu;
   $("sound-btn").onclick = () => {
@@ -578,9 +593,11 @@ async function boot() {
 }
 
 async function main() {
+  wireSecret();
   try {
-    const res = await fetch(DATA_URL, { cache: "no-cache" });
-    game = await res.json();
+    if (TEST_FILE === "preview") game = JSON.parse(localStorage.getItem(PREVIEW_KEY));
+    else game = await (await fetch(DATA_URL, { cache: "no-cache" })).json();
+    if (!game?.days) throw new Error("no game");
   } catch {
     $("hud-status").textContent = "Données introuvables";
     return;

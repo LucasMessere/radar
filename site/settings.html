@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" data-palette="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#e9e1cc">
+<title>Radar settings</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23e9e1cc'/%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%231b1f3a' stroke-width='2'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23d7263d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/settings.css">
+</head>
+<body>
+
+<main class="lock" id="lock">
+  <form id="lock-form" class="lock__box">
+    <h1>Radar settings</h1>
+    <label class="lbl" for="lock-code">Access code</label>
+    <div class="field">
+      <input id="lock-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="lock-msg">
+      <button class="btn" type="submit">Open</button>
+    </div>
+    <p id="lock-msg" role="status"></p>
+    <a class="back" href="./">Back to the radar</a>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header class="top">
+    <h1>Radar settings</h1>
+    <nav class="steps" aria-label="Steps">
+      <button class="step" data-tab="places" aria-current="page"><b>1</b> Places</button>
+      <button class="step" data-tab="circles"><b>2</b> Circles</button>
+      <button class="step" data-tab="puzzles"><b>3</b> Puzzles</button>
+      <button class="step" data-tab="publish"><b>4</b> Publish</button>
+    </nav>
+    <span class="saved" id="saved" role="status"></span>
+  </header>
+
+  <!-- 1 PLACES -->
+  <section class="tab" id="tab-places">
+    <p class="lead">Your home, the 3 box spots, then the 6 photo places. Everything here stays on this device until you publish (only the encrypted game goes online).</p>
+
+    <h2>Home <small>(day 7, 13 January)</small></h2>
+    <div id="home-ed"></div>
+
+    <h2>Box spots</h2>
+    <p class="hint">Pick 3 spots at about the same distance from home (for example 1.3 km). They are moved a few metres onto one circle around home. Tap “Pick on map”, then tap the map.</p>
+    <div class="map" id="map-places"></div>
+    <div id="boxes-ed"></div>
+
+    <h2>Photo places <small>(days 1 to 6)</small></h2>
+    <p class="hint">Each place points to one box: its circle goes through that box. Two places per box. “Best pairing” chooses the safest one for you.</p>
+    <div class="row">
+      <label class="lbl lbl--inline" for="start-date">First day</label>
+      <input id="start-date" type="date">
+      <button class="btn btn--ghost btn--small" id="best-pairing">Best pairing</button>
+    </div>
+    <p id="pairing-msg" role="status"></p>
+    <div id="days-ed"></div>
+
+    <h2>Final message</h2>
+    <textarea id="final-message" rows="3" placeholder="Shown when the last box is found"></textarea>
+
+    <div class="next"><button class="btn" data-go="circles">Compute circles</button></div>
+  </section>
+
+  <!-- 2 CIRCLES -->
+  <section class="tab" id="tab-circles" hidden>
+    <p class="lead">Each day's radius is the distance from its place to its box. Fake crossings must stay far from the home circle, or she could take them for a box.</p>
+    <div id="plan-msg"></div>
+    <div class="map map--tall" id="map-circles"></div>
+    <div class="legend" aria-hidden="true"><span class="k k--day"></span> day circle <span class="k k--home"></span> home circle <span class="k k--box"></span> box <span class="k k--decoy"></span> fake crossing <span class="k k--walk"></span> walk</div>
+    <table class="radii" id="radii"></table>
+    <h2>The walk</h2>
+    <p class="hint">Home → the 3 boxes → home, on footpaths (OpenStreetMap walking route). Shown to her on day 7.</p>
+    <div class="row"><button class="btn btn--ghost" id="walk-btn">Compute the walk</button><span id="walk-msg" role="status"></span></div>
+    <div class="next"><button class="btn" data-go="puzzles">Next: puzzles</button></div>
+  </section>
+
+  <!-- 3 PUZZLES -->
+  <section class="tab" id="tab-puzzles" hidden>
+    <p class="lead">One grid per day. When the pieces are placed, exactly 7 squares stay visible: the day and the radius. Each day adds a rule (drawn on the photo card) so there is only one solution.</p>
+    <details class="pieces-box">
+      <summary>Pieces given each day</summary>
+      <div id="pieces-ed"></div>
+    </details>
+    <div class="row">
+      <button class="btn" id="gen-btn">Generate puzzles</button>
+      <button class="btn btn--ghost" id="reroll-btn">Other puzzles</button>
+    </div>
+    <pre class="log" id="gen-log" role="log" aria-live="polite"></pre>
+    <div id="cards"></div>
+    <div class="next"><button class="btn" data-go="publish">Next: publish</button></div>
+  </section>
+
+  <!-- 4 PUBLISH -->
+  <section class="tab" id="tab-publish" hidden>
+    <h2>Try it</h2>
+    <p class="hint">Plays your game on this device only, with every day open and the answers in the menu.</p>
+    <button class="btn" id="preview-btn">Play it now</button>
+    <p id="preview-msg" role="status"></p>
+
+    <h2>Real game</h2>
+    <p class="hint">Puts your game on the website for everyone: opening the radar no longer shows the test game. Days open on their dates. Only encrypted data is published; your places and words never leave this device in clear.</p>
+    <label class="check"><input type="checkbox" id="default-check"> Keep this as the default game</label>
+    <div class="gh" id="gh-box">
+      <label class="lbl" for="gh-repo">GitHub repository</label>
+      <input id="gh-repo" placeholder="owner/repository" autocomplete="off" spellcheck="false">
+      <label class="lbl" for="gh-token">GitHub key (token)</label>
+      <input id="gh-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      <p class="hint">Made once on github.com (steps in your to-do list). Kept on this device only.</p>
+    </div>
+    <div class="row">
+      <button class="btn" id="publish-btn" disabled>Publish as the real game</button>
+      <button class="btn btn--ghost" id="download-game">Download game file</button>
+    </div>
+    <p id="publish-msg" role="status"></p>
+
+    <h2>Backup and printing</h2>
+    <p class="hint">Settings file: to move your settings to another device or keep a copy. Print pack: for the printing tool on the PC (grids, photo cards, pieces).</p>
+    <div class="row">
+      <button class="btn btn--ghost" id="export-btn">Download settings</button>
+      <label class="btn btn--ghost" for="import-file">Load settings</label>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+      <button class="btn btn--ghost" id="pack-btn">Download print pack</button>
+    </div>
+    <p id="backup-msg" role="status"></p>
+    <p><button class="btn btn--small btn--ghost" id="lock-btn">Lock settings</button> <a class="back" href="./">Back to the radar</a></p>
+  </section>
+</div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/geographiclib-geodesic.min.js"></script>
+<script type="module" src="js/settings.js"></script>
+</body>
+</html>

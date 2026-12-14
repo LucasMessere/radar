@@ -1,0 +1,172 @@
+// Circle geometry with the final-day twist (port of generator/plan.py + geo.py).
+// Days 1-6: one place each; each pair of days points to one box (their circles cross there).
+// Day 7: home. The home circle (radius rounded to 0.1 km) passes exactly through every box;
+// boxes are snapped onto it. Every other crossing is a decoy and must stay away from that circle.
+// Needs geographiclib (globalThis.geodesic), the same library as the Python generator.
+
+const G = () => globalThis.geodesic.Geodesic.WGS84;
+const R_EARTH = 6371008.8;
+const rad = (d) => (d * Math.PI) / 180, deg = (r) => (r * 180) / Math.PI;
+
+export const dist = (a, b) => G().Inverse(a[0], a[1], b[0], b[1]).s12;
+export const azimuth = (a, b) => G().Inverse(a[0], a[1], b[0], b[1]).azi1;
+export function dest(a, az, s) { const d = G().Direct(a[0], a[1], az, s); return [d.lat2, d.lon2]; }
+export const snapToCircle = (c, p, r) => dest(c, azimuth(c, p), r);
+
+const vec = (p) => [Math.cos(rad(p[0])) * Math.cos(rad(p[1])), Math.cos(rad(p[0])) * Math.sin(rad(p[1])), Math.sin(rad(p[0]))];
+const unvec = ([x, y, z]) => { const n = Math.hypot(x, y, z); return [deg(Math.asin(z / n)), deg(Math.atan2(y, x))]; };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+function sphereIntersections(c1, r1, c2, r2) {
+  const p1 = vec(c1), p2 = vec(c2), a1 = r1 / R_EARTH, a2 = r2 / R_EARTH;
+  const d = Math.max(-1, Math.min(1, dot(p1, p2))), den = 1 - d * d;
+  if (den < 1e-18) return [];
+  const al = (Math.cos(a1) - d * Math.cos(a2)) / den, be = (Math.cos(a2) - d * Math.cos(a1)) / den;
+  const x0 = p1.map((u, i) => al * u + be * p2[i]);
+  const n = [p1[1] * p2[2] - p1[2] * p2[1], p1[2] * p2[0] - p1[0] * p2[2], p1[0] * p2[1] - p1[1] * p2[0]];
+  const x0n = dot(x0, x0);
+  if (x0n > 1) return [];
+  const t = Math.sqrt((1 - x0n) / dot(n, n));
+  return [1, -1].map((s) => unvec(x0.map((x, i) => x + s * t * n[i])));
+}
+function refine(p, c1, r1, c2, r2) {
+  for (let it = 0; it < 12; it++) {
+    const g1 = G().Inverse(c1[0], c1[1], p[0], p[1]), g2 = G().Inverse(c2[0], c2[1], p[0], p[1]);
+    const f1 = g1.s12 - r1, f2 = g2.s12 - r2;
+    if (Math.abs(f1) < 1e-4 && Math.abs(f2) < 1e-4) break;
+    const a1 = rad(g1.azi2), a2 = rad(g2.azi2);
+    const j = [[Math.sin(a1), Math.cos(a1)], [Math.sin(a2), Math.cos(a2)]];
+    const det = j[0][0] * j[1][1] - j[0][1] * j[1][0];
+    if (Math.abs(det) < 1e-12) break;
+    const de = (-f1 * j[1][1] + f2 * j[0][1]) / det, dn = (-f2 * j[0][0] + f1 * j[1][0]) / det;
+    p = dest(p, deg(Math.atan2(de, dn)), Math.hypot(de, dn));
+  }
+  return p;
+}
+function sphereRadius(c, r, toward) {
+  const q = dest(c, azimuth(c, toward), r);
+  return Math.acos(Math.max(-1, Math.min(1, dot(vec(c), vec(q))))) * R_EARTH;
+}
+/** Points where two geodesic circles cross (0 or 2). */
+export function circleIntersections(c1, r1, c2, r2) {
+  const out = [];
+  for (const g of sphereIntersections(c1, sphereRadius(c1, r1, c2), c2, sphereRadius(c2, r2, c1))) {
+    const p = refine(g, c1, r1, c2, r2);
+    if (Math.abs(dist(p, c1) - r1) < 0.05 && Math.abs(dist(p, c2) - r2) < 0.05) out.push(p);
+  }
+  return out;
+}
+export function crossingAngle(p, c1, c2) {
+  const a1 = G().Inverse(c1[0], c1[1], p[0], p[1]).azi2, a2 = G().Inverse(c2[0], c2[1], p[0], p[1]).azi2;
+  const d = Math.abs(a1 - a2) % 180;
+  return Math.min(d, 180 - d);
+}
+export function distToPolyline(p, line) {
+  const k = Math.cos(rad(p[0])), m = 111320;
+  const pts = line.map((q) => [(q[1] - p[1]) * m * k, (q[0] - p[0]) * m]);
+  if (pts.length === 1) return Math.hypot(...pts[0]);
+  let best = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy;
+    const t = L === 0 ? 0 : Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / L));
+    best = Math.min(best, Math.hypot(x1 + t * dx, y1 + t * dy));
+  }
+  return best;
+}
+
+export const DEFAULTS = { decoy_gap_m: 300, min_angle_deg: 20, max_snap_m: 25, walk_max_m: 20, match_km: 1.5 };
+export const radiusDigits = (radii) => (radii.some((r) => Math.round(r * 10) / 10 >= 100) ? 3 : 2);
+const round1 = (x) => Math.round(x * 10) / 10;
+
+/** cfg: {home:{lat,lon,name}, boxes:[{id,lat,lon,hint}], days:[{id,name,lat,lon,box,match_km}], settings, walk?}
+ *  Returns the plan (same shape as the Python plan.json) with errors and warnings. */
+export function computePlan(cfg) {
+  const s = { ...DEFAULTS, ...(cfg.settings || {}) };
+  const home = [cfg.home.lat, cfg.home.lon];
+  const errors = [], warnings = [];
+  const byBox = {};
+  for (const d of cfg.days) (byBox[d.box] ||= []).push(d.id);
+  for (const b of cfg.boxes) if (!byBox[b.id]) errors.push(`box ${b.id}: no day points to it`);
+  for (const [bid, ids] of Object.entries(byBox)) {
+    if (!cfg.boxes.some((b) => b.id === bid)) errors.push(`days ${ids.join(", ")} point to an unknown box ${bid}`);
+    else if (ids.length < 2) errors.push(`box ${bid}: only one day (${ids[0]}) points to it; a crossing needs two`);
+  }
+  if (errors.length) return { errors, warnings, fatal: true };
+
+  // 1) home radius rounded to 0.1 km; boxes snapped onto that circle
+  const raw = cfg.boxes.map((b) => dist(home, [b.lat, b.lon]));
+  const R7 = Math.round(raw.reduce((a, b) => a + b, 0) / raw.length / 100) * 100;
+  const snapped = {};
+  cfg.boxes.forEach((b, i) => {
+    const p = snapToCircle(home, [b.lat, b.lon], R7), shift = Math.abs(raw[i] - R7);
+    snapped[b.id] = { id: b.id, lat: p[0], lon: p[1], shift_m: round1(shift), chosen: [b.lat, b.lon], hint: b.hint || "" };
+    if (shift > s.max_snap_m) warnings.push(`box ${b.id} moves ${Math.round(shift)} m to reach the home circle (more than ${s.max_snap_m} m): pick spots at about the same distance from home`);
+  });
+  // 2) day radii to their box
+  const days = cfg.days.map((d) => {
+    const b = snapped[d.box], r = dist([d.lat, d.lon], [b.lat, b.lon]);
+    return { id: d.id, name: d.name, lat: d.lat, lon: d.lon, match_km: d.match_km ?? s.match_km, box: d.box,
+             radius_m: r, radius_km: round1(r / 1000) };
+  });
+  const homeDay = { id: cfg.home.id || "j0", name: cfg.home.name || "Maison", lat: home[0], lon: home[1],
+                    match_km: cfg.home.match_km ?? s.match_km, box: null, radius_m: R7, radius_km: round1(R7 / 1000) };
+  // 3) every crossing between day circles
+  const crossings = [];
+  for (let i = 0; i < days.length; i++) for (let j = i + 1; j < days.length; j++) {
+    const a = days[i], b = days[j];
+    for (const p of circleIntersections([a.lat, a.lon], a.radius_m, [b.lat, b.lon], b.radius_m)) {
+      let real = null;
+      if (a.box === b.box) { const bx = snapped[a.box]; if (dist(p, [bx.lat, bx.lon]) < 1) real = a.box; }
+      crossings.push({ days: [a.id, b.id], lat: p[0], lon: p[1], box: real,
+                       home_gap_m: round1(Math.abs(dist(home, p) - R7)),
+                       angle_deg: round1(crossingAngle(p, [a.lat, a.lon], [b.lat, b.lon])) });
+    }
+  }
+  // 4) checks
+  for (const bid in snapped) if (!crossings.some((c) => c.box === bid)) errors.push(`box ${bid}: its two circles do not cross there`);
+  for (const c of crossings) {
+    if (c.box && c.angle_deg < s.min_angle_deg) warnings.push(`box ${c.box}: the circles of ${c.days.join(" + ")} cross at a shallow angle (${c.angle_deg}°): the crossing will look blurry; pair places in more different directions`);
+    if (!c.box && c.home_gap_m < s.decoy_gap_m) errors.push(`the fake crossing of ${c.days.join(" + ")} is only ${Math.round(c.home_gap_m)} m from the home circle (needs ${s.decoy_gap_m} m): she could mistake it for a box. Change the pairing ("Best pairing") or a box spot.`);
+  }
+  for (const d of [...days, homeDay]) if (d.radius_km < 0.1) errors.push(`${d.id}: radius under 0.1 km`);
+  // walk: box order along it
+  const walk = cfg.walk && cfg.walk.length > 1 ? cfg.walk : null;
+  if (walk) {
+    const along = (b) => { let best = Infinity, idx = 0; walk.forEach((q, k) => { const dd = dist([b.lat, b.lon], q); if (dd < best) { best = dd; idx = k; } }); return idx; };
+    for (const b of Object.values(snapped)) {
+      b.walk_gap_m = round1(distToPolyline([b.lat, b.lon], walk));
+      if (b.walk_gap_m > s.walk_max_m) errors.push(`the walk passes ${Math.round(b.walk_gap_m)} m from box ${b.id} (max ${s.walk_max_m} m)`);
+    }
+    Object.keys(snapped).sort((x, y) => along(snapped[x]) - along(snapped[y])).forEach((bid, n) => { snapped[bid].order = n + 1; });
+  } else Object.keys(snapped).forEach((bid, n) => { snapped[bid].order = n + 1; });
+  return {
+    days: [...days, homeDay], home: { lat: home[0], lon: home[1], radius_m: R7 },
+    boxes: Object.values(snapped).sort((a, b) => a.order - b.order), crossings, walk,
+    digits: radiusDigits([...days, homeDay].map((d) => d.radius_km)), settings: s, errors, warnings,
+  };
+}
+
+/** Try every way to give each box two days; best pairings first (fake crossings far from the home circle). */
+export function autoPair(cfg, top = 3) {
+  const ids = cfg.days.map((d) => d.id), boxIds = cfg.boxes.map((b) => b.id);
+  if (ids.length !== 2 * boxIds.length) throw new Error(`best pairing needs exactly 2 days per box (${ids.length} days, ${boxIds.length} boxes)`);
+  const pairings = (rest) => {
+    if (!rest.length) return [[]];
+    const out = [], a = rest[0];
+    for (let k = 1; k < rest.length; k++) for (const tail of pairings([...rest.slice(1, k), ...rest.slice(k + 1)])) out.push([[a, rest[k]], ...tail]);
+    return out;
+  };
+  const perms = (arr) => (arr.length <= 1 ? [arr] : arr.flatMap((x, i) => perms([...arr.slice(0, i), ...arr.slice(i + 1)]).map((p) => [x, ...p])));
+  const minAngle = { ...DEFAULTS, ...(cfg.settings || {}) }.min_angle_deg;
+  const results = [];
+  for (const pairs of pairings(ids)) for (const perm of perms(boxIds)) {
+    const assign = {};
+    pairs.forEach(([x, y], k) => { assign[x] = perm[k]; assign[y] = perm[k]; });
+    const p = computePlan({ ...cfg, walk: null, days: cfg.days.map((d) => ({ ...d, box: assign[d.id] })) });
+    if (p.fatal) continue;
+    const gaps = p.crossings.filter((c) => !c.box).map((c) => c.home_gap_m), angles = p.crossings.filter((c) => c.box).map((c) => c.angle_deg);
+    results.push({ gap: gaps.length ? Math.min(...gaps) : 1e9, angle: angles.length ? Math.min(...angles) : 0, assign });
+  }
+  results.sort((a, b) => ((a.angle < minAngle) - (b.angle < minAngle)) || (b.gap - a.gap) || (b.angle - a.angle));
+  return results.slice(0, top);
+}

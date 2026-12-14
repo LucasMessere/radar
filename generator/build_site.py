@@ -50,6 +50,27 @@ def decrypt_block(block: dict, password: str, iterations: int = ITERATIONS):
     return json.loads(pt)
 
 
+def norm_words(s: str) -> str:
+    """Same as the website (js/words.js): no accents, lower case, only letters and digits."""
+    import re
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(s))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch)).lower()
+    s = re.sub(r"['’`]", " ", s)
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def words_block(text) -> dict:
+    """Accepted words "station, gare" -> salted SHA-256 fingerprints (the words are never published)."""
+    import hashlib
+    words = sorted({norm_words(w) for w in str(text or "").split(",")} - {""})
+    if not words:
+        return {}
+    salt = b64(os.urandom(12))
+    return {"words_salt": salt,
+            "words": [hashlib.sha256(f"{salt}|{w}".encode()).hexdigest()[:32] for w in words]}
+
+
 def blob_for(point, blur_m: float, rng: random.Random) -> dict:
     """A blurred patch of radius blur_m that contains `point`, centre randomly offset."""
     off = blur_m * 0.75 * math.sqrt(rng.random())
@@ -84,7 +105,7 @@ def game_data(plan: dict, rng: random.Random) -> tuple[dict, list]:
         blocks.append({
             "id": d["id"], "name": d["name"], "lat": d["lat"], "lon": d["lon"],
             "match_km": d["match_km"], "radius_m": round(d["radius_m"], 2),
-            "radius_km": d["radius_km"], "crossings": crossings,
+            "radius_km": d["radius_km"], "crossings": crossings, **words_block(d.get("words")),
         })
     h = days[-1]
     blocks.append({
@@ -92,6 +113,7 @@ def game_data(plan: dict, rng: random.Random) -> tuple[dict, list]:
         "match_km": h["match_km"], "radius_m": h["radius_m"], "radius_km": h["radius_km"],
         "crossings": [],
         "final": True,
+        **words_block(h.get("words")),
         "boxes": [{"id": b["id"], "order": b["order"], "lat": round(b["lat"], 7),
                    "lon": round(b["lon"], 7), "hint": b.get("hint", ""),
                    "crossing": crossing_ids_for_box.get(b["id"])} for b in plan["boxes"]],

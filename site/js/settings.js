@@ -1,0 +1,592 @@
+// Owner settings page: places -> circles -> puzzles -> publish.
+// Everything is kept on this device, encrypted with the access code. Only the encrypted game
+// file is ever published (and only when the owner presses "Publish as the real game").
+import { searchPlace } from "./search.js";
+import { circlePoints } from "./geo.js";
+import { autoPair, computePlan, dist } from "./puzzle/plan.js";
+import { buildGame } from "./puzzle/build.js";
+import { parsePiece, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
+
+const $ = (id) => document.getElementById(id);
+const CODE_HASH = "4e59ff789c115bd7a73d37522600ec9dab39eea6ffddaa70722ad19c4315bf83";
+const STORE_KEY = "radar.owner.v1";
+const SESSION_KEY = "radar.owner.session";
+const PREVIEW_KEY = "radar.preview.game";
+const DAY_IDS = ["j6", "j5", "j4", "j3", "j2", "j1"];
+const ALL_IDS = [...DAY_IDS, "j0"];
+const BOX_IDS = ["A", "B", "C"];
+const PIECE_LIB = {
+  P1: { label: "L", shape: "^X\nX.\nX." }, P2: { label: "T", shape: "XoX\n.X." }, P3: { label: "S", shape: ".X-\nXX." },
+  P4: { label: "P", shape: "XX\nX+\nX." }, P5: { label: "J", shape: "X...\nXXX*" }, P6: { label: "U", shape: "X.X\nXXX" },
+  P7: { label: "Y", shape: ".X..\nXXXX" }, P8: { label: "I", shape: "XXX" },
+};
+const SCHEDULE = { j6: 3, j5: 4, j4: 4, j3: 5, j2: 6, j1: 7, j0: 8 };   // pieces P1..Pn each day
+const TINTS = ["#8ecae6", "#ffb703", "#90be6d", "#f28482", "#cdb4db", "#f4a261", "#a8dadc", "#e9c46a"];
+
+let state, code, mapP, mapC, layerP, layerC, picking = null;
+
+// ---------------------------------------------------------------- helpers
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+}
+const enc = new TextEncoder(), dec = new TextDecoder();
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const toB64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const fmtKm = (km) => `${km.toFixed(1)} km`;
+const fmtM = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`);
+const has = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon);
+
+function defaults() {
+  const lib = Object.keys(PIECE_LIB);
+  return {
+    v: 1, start_date: "2027-01-07", final_message: "", seed: 2027,
+    home: { id: "j0", name: "Maison", lat: null, lon: null, label: "", words: "", match_km: 0.3 },
+    boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
+    days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
+    pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
+    walk: null, walk_m: null, grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
+  };
+}
+function guessRepo() {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  const repo = location.pathname.split("/").filter(Boolean)[0];
+  return m && repo ? `${m[1]}/${repo}` : "";
+}
+
+// ---------------------------------------------------------------- lock + encrypted storage
+
+async function codeKey(c) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(c), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("radar-owner-store"), iterations: 150000 },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (!raw) return defaults();
+    const key = await codeKey(code);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(raw.iv) }, key, fromB64(raw.ct));
+    return { ...defaults(), ...JSON.parse(dec.decode(pt)) };
+  } catch { return defaults(); }
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  $("saved").textContent = "Saving…";
+  saveTimer = setTimeout(async () => {
+    try {
+      const key = await codeKey(code), iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(JSON.stringify(state)));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ iv: toB64(iv), ct: toB64(new Uint8Array(ct)) }));
+      $("saved").textContent = "Saved on this device";
+    } catch { $("saved").textContent = "Could not save (private browsing?)"; }
+  }, 400);
+}
+async function unlock(c) {
+  const h = hex(await crypto.subtle.digest("SHA-256", enc.encode(`radar-owner|${c.trim().toLowerCase()}`)));
+  if (h !== CODE_HASH) return false;
+  code = c.trim().toLowerCase();
+  try { sessionStorage.setItem(SESSION_KEY, code); } catch { /* ignore */ }
+  state = await load();
+  $("lock").hidden = true; $("app").hidden = false;
+  start();
+  return true;
+}
+
+// ---------------------------------------------------------------- tabs
+
+function show(tab) {
+  for (const b of document.querySelectorAll(".step")) {
+    if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  }
+  for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== `tab-${tab}`;
+  scrollTo(0, 0);
+  if (tab === "places") setTimeout(() => { mapP.invalidateSize(); drawPlacesMap(true); }, 30);
+  if (tab === "circles") setTimeout(() => { mapC.invalidateSize(); renderCircles(); }, 30);
+  if (tab === "puzzles") renderPuzzles();
+  if (tab === "publish") renderPublish();
+}
+
+// ---------------------------------------------------------------- 1. places
+
+/** An editor for one spot: search, "lat, lon" field, pick on map; optional name, words, box. */
+function placeEditor(obj, { title, tag, kind }) {
+  const box = el("div", { class: "place" });
+  const coords = el("span", { class: "place__coords" });
+  const showCoords = () => { coords.textContent = has(obj) ? `${obj.lat.toFixed(6)}, ${obj.lon.toFixed(6)}` : "not set"; };
+  const setPos = (lat, lon, label) => {
+    obj.lat = +(+lat).toFixed(7); obj.lon = +(+lon).toFixed(7);
+    if (label != null) obj.label = label;
+    if (label && kind === "day" && !obj.name) { obj.name = label.split(",")[0].trim(); nameIn.value = obj.name; }
+    ll.value = `${obj.lat}, ${obj.lon}`; ll.removeAttribute("aria-invalid");
+    showCoords(); invalidate(); save(); drawPlacesMap(false);
+  };
+  const uid = `${kind}-${obj.id}`;
+  const q = el("input", { id: `${uid}-q`, placeholder: kind === "box" ? "optional: an address near the spot" : "address or place name", autocomplete: "off", value: obj.label || "" });
+  const results = el("ul", { class: "results", hidden: true });
+  const search = async () => {
+    const text = q.value.trim();
+    if (text.length < 2) return;
+    sbtn.disabled = true; sbtn.textContent = "…";
+    try {
+      const list = await searchPlace(text);
+      results.hidden = false;
+      results.replaceChildren(...(list.length ? list.slice(0, 6).map((r) => el("li", {}, el("button", { type: "button",
+        onclick: () => { results.hidden = true; q.value = r.name; setPos(r.lat, r.lon, r.name); } }, r.name)))
+        : [el("li", {}, el("span", { class: "err" }, " No place found. Try other words, or paste the coordinates below."))]));
+    } catch { results.hidden = false; results.replaceChildren(el("li", {}, el("span", { class: "err" }, " Search failed: check the connection."))); }
+    finally { sbtn.disabled = false; sbtn.textContent = "Search"; }
+  };
+  const sbtn = el("button", { class: "btn btn--small", type: "button", onclick: search }, "Search");
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } });
+  const ll = el("input", { id: `${uid}-ll`, inputmode: "decimal", placeholder: "50.4912, 5.5671", autocomplete: "off",
+                           value: has(obj) ? `${obj.lat}, ${obj.lon}` : "" });
+  ll.addEventListener("change", () => {
+    const m = ll.value.match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);
+    if (!m || Math.abs(+m[1]) > 90 || Math.abs(+m[2]) > 180) { ll.setAttribute("aria-invalid", "true"); return; }
+    setPos(m[1], m[2], null);
+  });
+  const pick = el("button", { class: "btn btn--small btn--ghost", type: "button", onclick: () => {
+    if (picking?.box === box) { stopPicking(); return; }
+    stopPicking();
+    picking = { box, btn: pick, set: (lat, lon) => setPos(lat, lon, null) };
+    box.classList.add("is-picking"); pick.textContent = "Tap the map…"; pick.classList.add("is-on");
+    $("map-places").scrollIntoView({ block: "center", behavior: "smooth" });
+  } }, "Pick on map");
+  const nameIn = el("input", { id: `${uid}-name`, value: obj.name || "", autocomplete: "off",
+                               oninput: (e) => { obj.name = e.target.value; invalidate(); save(); } });
+  box.append(el("div", { class: "place__head" }, el("span", { class: "place__tag" }, tag), el("h3", {}, title), coords));
+  box.append(el("label", { class: "lbl", for: `${uid}-q` }, kind === "box" ? "Find on the map" : "Address"), el("div", { class: "field" }, q, sbtn), results);
+  box.append(el("label", { class: "lbl", for: `${uid}-ll` }, "Exact spot (latitude, longitude, e.g. copied from Google Maps)"), el("div", { class: "field" }, ll, pick));
+  if (kind !== "box") {
+    box.append(el("label", { class: "lbl", for: `${uid}-name` }, "Name she sees once found"), nameIn);
+    box.append(el("label", { class: "lbl", for: `${uid}-w` }, "Words she may type for this place (separated by commas)"),
+      el("textarea", { id: `${uid}-w`, rows: 2, placeholder: "station, gare, Guillemins", oninput: (e) => { obj.words = e.target.value; save(); } }, obj.words || ""));
+    const mk = el("input", { id: `${uid}-mk`, type: "number", min: 0.1, max: 20, step: 0.1, value: obj.match_km,
+                             oninput: (e) => { obj.match_km = Math.max(0.1, +e.target.value || 1.5); save(); } });
+    box.append(el("label", { class: "lbl", for: `${uid}-mk` }, "A map search result counts if it is within (km)"), mk);
+  } else {
+    box.append(el("label", { class: "lbl", for: `${uid}-h` }, "Hint shown on day 7 (e.g. behind the bench)"),
+      el("input", { id: `${uid}-h`, value: obj.hint || "", oninput: (e) => { obj.hint = e.target.value; save(); } }));
+  }
+  if (kind === "day") {
+    const sel = el("div", { class: "boxsel", role: "group", "aria-label": "Box this place points to" });
+    const paint = () => sel.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.box === obj.box)));
+    for (const b of BOX_IDS) sel.append(el("button", { type: "button", "data-box": b, onclick: () => { obj.box = b; paint(); invalidate(); save(); } }, `Box ${b}`));
+    paint();
+    box._paintBox = paint;
+    box.append(el("span", { class: "lbl" }, "Points to"), sel);
+  }
+  showCoords();
+  return box;
+}
+
+function stopPicking() {
+  if (!picking) return;
+  picking.box.classList.remove("is-picking"); picking.btn.textContent = "Pick on map"; picking.btn.classList.remove("is-on");
+  picking = null;
+}
+
+function dayDate(k) {
+  const d = new Date(`${state.start_date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + k);
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function renderPlaces() {
+  $("home-ed").replaceChildren(placeEditor(state.home, { title: `Home · ${dayDate(6)}`, tag: "J-0", kind: "home" }));
+  $("boxes-ed").replaceChildren(...state.boxes.map((b) => placeEditor(b, { title: `Box ${b.id}`, tag: b.id, kind: "box" })));
+  $("days-ed").replaceChildren(...state.days.map((d, k) => placeEditor(d, { title: `Day ${k + 1} · ${dayDate(k)}`, tag: `J-${6 - k}`, kind: "day" })));
+  $("start-date").value = state.start_date;
+  $("final-message").value = state.final_message;
+}
+
+function homeRadius() {
+  const bs = state.boxes.filter(has);
+  if (!has(state.home) || !bs.length) return null;
+  return Math.round(bs.reduce((a, b) => a + dist([state.home.lat, state.home.lon], [b.lat, b.lon]), 0) / bs.length / 100) * 100;
+}
+
+function drawPlacesMap(fit) {
+  layerP.clearLayers();
+  const pts = [];
+  const R = homeRadius();
+  if (has(state.home)) {
+    pts.push([state.home.lat, state.home.lon]);
+    L.circleMarker([state.home.lat, state.home.lon], { radius: 8, color: "#d7263d", fillOpacity: 1 }).bindTooltip("Home", { permanent: true, direction: "top" }).addTo(layerP);
+    if (R) L.polyline(circlePoints(state.home.lat, state.home.lon, R, 180), { color: "#d7263d", weight: 2, dashArray: "6 6" })
+      .bindTooltip(`Home circle ${fmtKm(R / 1000)}`).addTo(layerP);
+  }
+  for (const b of state.boxes.filter(has)) {
+    pts.push([b.lat, b.lon]);
+    const off = R ? ` · ${fmtM(Math.abs(dist([state.home.lat, state.home.lon], [b.lat, b.lon]) - R))} off the circle` : "";
+    L.circleMarker([b.lat, b.lon], { radius: 8, color: "#1f9d55", fillOpacity: 1 }).bindTooltip(`${b.id}${off}`, { permanent: true, direction: "right" }).addTo(layerP);
+  }
+  if (fit) {
+    if (pts.length > 1) mapP.fitBounds(L.latLngBounds(pts).pad(0.3));
+    else if (pts.length) mapP.setView(pts[0], 14);
+  }
+}
+
+function invalidate() {
+  // places changed: the circles must be recomputed; puzzles made from old radii are flagged
+  state.plan_cache = null;
+}
+
+// ---------------------------------------------------------------- 2. circles
+
+function cfgFromState() {
+  return {
+    home: { id: "j0", name: state.home.name || "Maison", lat: state.home.lat, lon: state.home.lon, match_km: state.home.match_km },
+    boxes: state.boxes.map((b) => ({ id: b.id, lat: b.lat, lon: b.lon, hint: b.hint })),
+    days: state.days.map((d) => ({ id: d.id, name: d.name || d.label || d.id, lat: d.lat, lon: d.lon, box: d.box, match_km: d.match_km })),
+    walk: state.walk,
+  };
+}
+function missing() {
+  const out = [];
+  if (!has(state.home)) out.push("home");
+  for (const b of state.boxes) if (!has(b)) out.push(`box ${b.id}`);
+  state.days.forEach((d, k) => { if (!has(d)) out.push(`day ${k + 1}`); });
+  return out;
+}
+function getPlan() {
+  if (missing().length) return null;
+  return computePlan(cfgFromState());
+}
+/** Radii signature: puzzles must be regenerated when it changes. */
+const planKey = (p) => (p ? p.days.map((d) => d.radius_km.toFixed(1)).join("|") : "");
+
+function renderCircles() {
+  const msg = $("plan-msg");
+  layerC.clearLayers();
+  $("radii").replaceChildren();
+  const miss = missing();
+  if (miss.length) {
+    msg.replaceChildren(el("div", { class: "msgs msgs--bad" }, el("h3", {}, "Missing spots"), el("p", {}, `Set these in step 1 first: ${miss.join(", ")}.`)));
+    return;
+  }
+  const p = getPlan();
+  if (p.fatal) {
+    msg.replaceChildren(el("div", { class: "msgs msgs--bad" }, el("h3", {}, "Pairing problem"), el("ul", {}, p.errors.map((e) => el("li", {}, e)))));
+    return;
+  }
+  const decoys = p.crossings.filter((c) => !c.box);
+  const nearest = decoys.length ? Math.min(...decoys.map((c) => c.home_gap_m)) : null;
+  const box = [];
+  if (p.errors.length) box.push(el("div", { class: "msgs msgs--bad" }, el("h3", {}, "To fix"), el("ul", {}, p.errors.map((e) => el("li", {}, e)))));
+  if (p.warnings.length) box.push(el("div", { class: "msgs" }, el("h3", {}, "Worth a look"), el("ul", {}, p.warnings.map((e) => el("li", {}, e)))));
+  if (!p.errors.length) box.push(el("p", {}, `All good. ${decoys.length} fake crossings; the nearest is ${fmtM(nearest)} from the home circle.`));
+  msg.replaceChildren(...box);
+
+  const head = el("tr", {}, el("th", {}, "Day"), el("th", {}, "Place"), el("th", {}, "Box"), el("th", {}, "Radius"));
+  const rows = p.days.map((d, k) => el("tr", {}, el("td", {}, `J-${6 - k}`, el("br"), el("small", {}, dayDate(k))), el("td", {}, d.name),
+    el("td", {}, d.box || "home"), el("td", { class: "num" }, fmtKm(d.radius_km))));
+  $("radii").replaceChildren(el("thead", {}, head), el("tbody", {}, rows));
+
+  // map: every circle, crossings, boxes, walk
+  for (const d of p.days) {
+    const home = !d.box;
+    L.polyline(circlePoints(d.lat, d.lon, d.radius_m, home ? 180 : 360), { color: home ? "#d7263d" : "#2a55c9", weight: home ? 3 : 1.5 })
+      .bindTooltip(`${d.name} · ${fmtKm(d.radius_km)}`).addTo(layerC);
+    L.circleMarker([d.lat, d.lon], { radius: 4, color: home ? "#d7263d" : "#2a55c9", fillOpacity: 1 }).bindTooltip(d.name).addTo(layerC);
+  }
+  for (const c of p.crossings) {
+    L.circleMarker([c.lat, c.lon], c.box ? { radius: 8, color: "#1f9d55", fillOpacity: 1 } : { radius: 5, color: "#777", fillOpacity: 0 })
+      .bindTooltip(c.box ? `Box ${c.box}` : `fake: ${fmtM(c.home_gap_m)} from the home circle`).addTo(layerC);
+  }
+  if (p.walk) L.polyline(p.walk, { color: "#1b1f3a", weight: 3, dashArray: "6 5" }).addTo(layerC);
+  mapC.fitBounds(L.latLngBounds(p.boxes.map((b) => [b.lat, b.lon]).concat([[p.home.lat, p.home.lon]])).pad(0.6));
+  $("walk-msg").textContent = state.walk_m ? `Walk: ${fmtM(state.walk_m)}.` : "";
+}
+
+async function computeWalk() {
+  const p = getPlan();
+  if (!p || p.fatal) { $("walk-msg").textContent = "Set every spot in step 1 first."; return; }
+  const btn = $("walk-btn");
+  btn.disabled = true; $("walk-msg").textContent = "Asking the walking route service…";
+  const home = [p.home.lat, p.home.lon];
+  const bx = p.boxes.map((b) => [b.lat, b.lon]);
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2]];   // the other 3 are the same walks reversed
+  let best = null;
+  try {
+    for (const o of orders) {
+      const pts = [home, ...o.map((i) => bx[i]), home];
+      const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${pts.map(([la, lo]) => `${lo.toFixed(6)},${la.toFixed(6)}`).join(";")}?overview=full&geometries=geojson`;
+      const r = await (await fetch(url, { signal: AbortSignal.timeout(15000) })).json();
+      const route = r.routes?.[0];
+      if (route && (!best || route.distance < best.distance)) best = route;
+    }
+    if (!best) throw new Error("no route");
+    state.walk = best.geometry.coordinates.map(([lo, la]) => [+la.toFixed(6), +lo.toFixed(6)]);
+    state.walk_m = best.distance;
+    save();
+    renderCircles();
+  } catch {
+    $("walk-msg").textContent = "The walking route service did not answer. Try again in a minute.";
+  } finally { btn.disabled = false; }
+}
+
+// ---------------------------------------------------------------- 3. puzzles
+
+function renderPiecesEditor() {
+  const rows = ALL_IDS.map((id, k) => el("div", { class: "pday" }, el("span", {}, `J-${6 - k}`),
+    Object.entries(PIECE_LIB).map(([name, p]) => el("label", { class: "pchip" },
+      el("input", { type: "checkbox", checked: state.pieces[id].includes(name), onchange: (e) => {
+        const set = new Set(state.pieces[id]);
+        if (e.target.checked) set.add(name); else set.delete(name);
+        state.pieces[id] = Object.keys(PIECE_LIB).filter((n) => set.has(n));
+        save();
+      } }), `${p.label}`))));
+  $("pieces-ed").replaceChildren(el("p", { class: "hint" }, "Every piece she has received so far must be placed. Give at most one new piece per day."), ...rows);
+}
+
+function renderPuzzles() {
+  renderPiecesEditor();
+  const p = getPlan();
+  const stale = state.grids && p && !p.fatal && state.grids.planKey !== planKey(p);
+  const cards = $("cards");
+  if (!state.grids) { cards.replaceChildren(el("p", { class: "hint" }, "No puzzles yet: press “Generate puzzles”.")); return; }
+  const warn = stale ? el("div", { class: "msgs msgs--bad" }, el("h3", {}, "Out of date"), el("p", {}, "A radius changed since these puzzles were made. Generate them again.")) : null;
+  cards.replaceChildren(...[warn, ...state.grids.days.map(card)].filter(Boolean));
+}
+
+function generate(reroll) {
+  const p = getPlan();
+  const log = $("gen-log");
+  if (!p || p.fatal || p.errors.length) { log.textContent = "Fix the circles first (step 2): every spot set and no problem listed."; return; }
+  if (reroll) state.seed = Math.floor(Math.random() * 1e9);
+  const days = p.days.map((d, k) => ({ id: d.id, n: 6 - k, radius_km: d.radius_km, pieces: state.pieces[d.id] }));
+  log.textContent = "Generating 7 grids (10 to 60 seconds)…\n";
+  $("gen-btn").disabled = $("reroll-btn").disabled = true;
+  const w = new Worker(new URL("./puzzle/worker.js", import.meta.url), { type: "module" });
+  w.onmessage = (e) => {
+    if (e.data.log) { log.textContent += e.data.log + "\n"; log.scrollTop = log.scrollHeight; return; }
+    w.terminate();
+    $("gen-btn").disabled = $("reroll-btn").disabled = false;
+    if (e.data.error) { log.textContent += `\nCould not make the puzzles: ${e.data.error}\nTry “Other puzzles”, or change the pieces.`; return; }
+    state.grids = { seed: state.seed, planKey: planKey(p), digits: p.digits, days: e.data.done };
+    save();
+    renderPuzzles();
+  };
+  w.onerror = () => { log.textContent += "\nThe generator crashed. Reload the page and try again."; $("gen-btn").disabled = $("reroll-btn").disabled = false; };
+  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed });
+}
+
+const parseName = (n) => [Number(n.slice(1)) - 1, n.charCodeAt(0) - 65];
+
+/** SVG of one grid: what she sees (characters) or the solution (pieces + visible squares). */
+function gridSvg(d, solved) {
+  const S = 40, rows = d.rows, cols = d.cols, ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `-2 -2 ${cols * S + 4} ${rows * S + 4}`);
+  svg.setAttribute("role", "img");
+  svg.style.maxWidth = `${cols * 46}px`;
+  const add = (tag, a, text) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text != null) e.textContent = text; svg.append(e); return e; };
+  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+  const signal = getComputedStyle(document.documentElement).getPropertyValue("--signal").trim();
+  const owner = {};
+  if (solved) d.solution.pieces.forEach((p, i) => p.cells.forEach((c) => { owner[c] = { i, sym: p.symbols[c] }; }));
+  const vis = new Set(d.solution.holes);
+  for (const [name, ch] of Object.entries(d.chars)) {
+    const [r, c] = parseName(name), x = c * S, y = r * S, o = owner[name];
+    add("rect", { x, y, width: S, height: S, fill: solved && o ? TINTS[o.i % TINTS.length] : "none", stroke: ink, "stroke-width": 1.5 });
+    if (solved && o) {
+      if (o.sym) add("text", { x: x + S / 2, y: y + S * 0.7, "text-anchor": "middle", "font-size": 26, fill: ink }, SYMBOL_GLYPHS[o.sym]);
+    } else {
+      const v = solved && vis.has(name);
+      add("text", { x: x + S / 2, y: y + S * 0.72, "text-anchor": "middle", "font-size": v ? 32 : 28, "font-family": "VT323, monospace", fill: v ? signal : ink }, ch);
+    }
+  }
+  if (solved) {   // thick outlines around each piece
+    const cell = new Set(Object.keys(d.chars));
+    for (const name of cell) {
+      const [r, c] = parseName(name), me = owner[name]?.i ?? -1;
+      const nb = (rr, cc) => { const n = `${String.fromCharCode(65 + cc)}${rr + 1}`; return cell.has(n) ? (owner[n]?.i ?? -1) : -2; };
+      const x = c * S, y = r * S, w = { stroke: ink, "stroke-width": 4, "stroke-linecap": "square" };
+      if (nb(r - 1, c) !== me) add("line", { x1: x, y1: y, x2: x + S, y2: y, ...w });
+      if (nb(r + 1, c) !== me) add("line", { x1: x, y1: y + S, x2: x + S, y2: y + S, ...w });
+      if (nb(r, c - 1) !== me) add("line", { x1: x, y1: y, x2: x, y2: y + S, ...w });
+      if (nb(r, c + 1) !== me) add("line", { x1: x + S, y1: y, x2: x + S, y2: y + S, ...w });
+    }
+  }
+  svg.setAttribute("aria-label", solved ? `Solution: visible squares read ${d.message}` : `Grid of ${rows} rows and ${cols} columns`);
+  return svg;
+}
+
+function card(d, k) {
+  const msg = `${d.message.slice(0, 3)} ${d.message.slice(3)}`;
+  const labels = d.pieces.map((p) => PIECE_LIB[p]?.label || p).join(" ");
+  return el("article", { class: "card" },
+    el("div", { class: "card__head" }, el("h3", {}, `Day ${k + 1}`), el("span", { class: "card__msg" }, msg),
+      el("span", { class: "card__meta" }, `${dayDate(k)} · ${d.rows}×${d.cols} · pieces ${labels} · difficulty ${d.difficulty}`)),
+    el("div", { class: "card__grids" },
+      el("figure", {}, el("figcaption", {}, "What she gets"), gridSvg(d, false)),
+      el("figure", {}, el("figcaption", {}, `Solved: the ${d.message.length} red squares stay visible`), gridSvg(d, true))),
+    el("div", { class: "card__rule" }, el("span", {}, "New rule for the photo card: "), el("br"), el("span", { class: "stamp" }, d.rule_fr),
+      el("details", {}, el("summary", {}, `All rules in force (${d.rules_fr.length})`), el("ul", {}, d.rules_fr.map((r) => el("li", {}, r)))),
+      d.alternatives_fr?.length ? el("details", {}, el("summary", {}, "Other rules that would also work"), el("ul", {}, d.alternatives_fr.slice(0, 6).map((r) => el("li", {}, r)))) : null));
+}
+
+// ---------------------------------------------------------------- 4. publish
+
+function readyCheck() {
+  const p = getPlan();
+  if (!p) return [null, `Set every spot in step 1 first (missing: ${missing().join(", ")}).`];
+  if (p.fatal || p.errors.length) return [null, "Fix the problems listed in step 2 first."];
+  if (!state.grids || state.grids.planKey !== planKey(p)) return [null, "Generate the puzzles (step 3) first: the printed grids must match the radii."];
+  return [p, null];
+}
+const extra = () => ({ words: Object.fromEntries([...state.days, state.home].map((d) => [d.id, d.words])),
+                       start_date: state.start_date, final_message: state.final_message || "Bravo !" });
+
+function renderPublish() {
+  $("default-check").checked = !!state.keep_default;
+  $("gh-repo").value = state.github.repo || "";
+  $("gh-token").value = state.github.token || "";
+  $("publish-btn").disabled = !state.keep_default;
+  $("gh-box").hidden = !state.keep_default;
+  if (state.published) $("publish-msg").textContent = `Last published: ${new Date(state.published.at).toLocaleString("en-GB")}.`;
+}
+
+async function preview() {
+  const [p, err] = readyCheck();
+  const m = $("preview-msg");
+  if (err) { m.textContent = err; return; }
+  m.textContent = "Building…";
+  const game = await buildGame(p, extra(), { dateLock: false, test: true });
+  try {
+    localStorage.setItem(PREVIEW_KEY, JSON.stringify(game));
+    localStorage.removeItem("radar.preview.v1");    // start the preview from scratch
+  } catch { m.textContent = "Could not store the preview (private browsing?)."; return; }
+  m.textContent = "Ready: the game opened in a new tab.";
+  window.open("./?test=preview", "_blank");
+}
+
+async function realGame() {
+  const [p, err] = readyCheck();
+  if (err) throw new Error(err);
+  return buildGame(p, extra(), { dateLock: true, test: false });
+}
+
+async function publish() {
+  const m = $("publish-msg"), btn = $("publish-btn");
+  const repo = $("gh-repo").value.trim(), token = $("gh-token").value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { m.textContent = "Write the repository as owner/name."; return; }
+  if (!token) { m.textContent = "Paste your GitHub key first."; return; }
+  btn.disabled = true; m.textContent = "Encrypting the game…";
+  try {
+    const game = await realGame();
+    const path = "site/data/game.enc.json";
+    const api = `https://api.github.com/repos/${repo}/contents/${path}`;
+    const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
+    m.textContent = "Sending to GitHub…";
+    const cur = await fetch(`${api}?ref=main`, { headers, cache: "no-store" });
+    if (cur.status === 401 || cur.status === 403) throw new Error("GitHub refused the key: check it is valid and can write to this repository.");
+    const sha = cur.ok ? (await cur.json()).sha : undefined;
+    const body = { message: "Update game", branch: "main", content: toB64(enc.encode(JSON.stringify(game, null, 1))), ...(sha ? { sha } : {}) };
+    const put = await fetch(api, { method: "PUT", headers, body: JSON.stringify(body) });
+    if (!put.ok) throw new Error(`GitHub answered ${put.status}: ${(await put.json().catch(() => ({}))).message || "unknown error"}.`);
+    state.published = { at: Date.now(), planKey: state.grids.planKey };
+    save();
+    m.textContent = "Published. The website shows your game in about 2 minutes (it rebuilds itself).";
+  } catch (e) {
+    m.textContent = e.message || "Publishing failed.";
+  } finally { btn.disabled = !state.keep_default; }
+}
+
+function download(name, obj) {
+  const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" })), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function printPack() {
+  const [p, err] = readyCheck();
+  if (err) { $("backup-msg").textContent = err; return; }
+  const pieces = Object.fromEntries(Object.entries(PIECE_LIB).map(([k, v]) => {
+    const pc = parsePiece(k, v.shape, v.label);
+    return [k, { label: v.label, cells: pc.shape.cells, symbols: pc.shape.symbols.map(([r, c, s]) => [[r, c], s]) }];
+  }));
+  const plan = { ...p, days: p.days.map((d, k) => ({ ...d, photo: `photos/${d.id}.jpg` })),
+                 settings: { ...p.settings, start_date: state.start_date, final_message: state.final_message } };
+  download("radar-print-pack.json", { plan, grids: { seed: state.grids.seed, cell_mm: 20, days: state.grids.days, pieces } });
+  $("backup-msg").textContent = "Print pack downloaded. Keep it private: it contains the answers.";
+}
+
+// ---------------------------------------------------------------- start
+
+function start() {
+  renderPlaces();
+  mapP = L.map("map-places").setView([50.5, 5.6], 9);
+  mapC = L.map("map-circles").setView([50.5, 5.6], 7);
+  for (const m of [mapP, mapC]) L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+  layerP = L.layerGroup().addTo(mapP);
+  layerC = L.layerGroup().addTo(mapC);
+  mapP.on("click", (e) => { if (picking) { const p = picking; stopPicking(); p.set(e.latlng.lat, e.latlng.lng); } });
+  drawPlacesMap(true);
+
+  for (const b of document.querySelectorAll(".step")) b.onclick = () => show(b.dataset.tab);
+  for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => show(b.dataset.go);
+  $("start-date").onchange = (e) => { state.start_date = e.target.value || "2027-01-07"; save(); renderPlaces(); };
+  $("final-message").oninput = (e) => { state.final_message = e.target.value; save(); };
+  $("best-pairing").onclick = () => {
+    const pm = $("pairing-msg");
+    const miss = missing();
+    if (miss.length) { pm.textContent = `Set every spot first (missing: ${miss.join(", ")}).`; return; }
+    const best = autoPair(cfgFromState(), 1)[0];
+    if (!best) { pm.textContent = "No pairing works with these spots."; return; }
+    state.days.forEach((d) => { d.box = best.assign[d.id]; });
+    invalidate(); save();
+    document.querySelectorAll("#days-ed .place").forEach((x) => x._paintBox?.());
+    pm.textContent = `Done: fake crossings stay at least ${fmtM(best.gap)} from the home circle.`;
+  };
+  $("walk-btn").onclick = computeWalk;
+  $("gen-btn").onclick = () => generate(false);
+  $("reroll-btn").onclick = () => generate(true);
+  $("preview-btn").onclick = preview;
+  $("default-check").onchange = (e) => { state.keep_default = e.target.checked; save(); renderPublish(); };
+  $("gh-repo").onchange = (e) => { state.github.repo = e.target.value.trim(); save(); };
+  $("gh-token").onchange = (e) => { state.github.token = e.target.value.trim(); save(); };
+  $("publish-btn").onclick = publish;
+  $("download-game").onclick = async () => {
+    try { download("game.enc.json", await realGame()); $("publish-msg").textContent = "Game file downloaded (encrypted, safe to publish)."; }
+    catch (e) { $("publish-msg").textContent = e.message; }
+  };
+  $("export-btn").onclick = () => { download("radar-settings.json", { ...state, github: { repo: state.github.repo, token: "" } }); $("backup-msg").textContent = "Settings downloaded. Keep the file private: it contains every answer."; };
+  $("import-file").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!data.home || !Array.isArray(data.days)) throw new Error();
+      state = { ...defaults(), ...data, github: { ...state.github, repo: data.github?.repo || state.github.repo } };
+      save(); renderPlaces(); drawPlacesMap(true);
+      $("backup-msg").textContent = "Settings loaded.";
+    } catch { $("backup-msg").textContent = "This file is not a settings file."; }
+    e.target.value = "";
+  };
+  $("pack-btn").onclick = printPack;
+  $("lock-btn").onclick = () => { try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ } location.reload(); };
+  $("saved").textContent = localStorage.getItem(STORE_KEY) ? "Saved on this device" : "";
+}
+
+$("lock-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const ok = await unlock($("lock-code").value);
+  if (!ok) { $("lock-msg").textContent = "Wrong code."; $("lock-code").setAttribute("aria-invalid", "true"); $("lock-code").select(); }
+};
+(async () => {
+  let c = null;
+  try { c = sessionStorage.getItem(SESSION_KEY); } catch { /* ignore */ }
+  if (!c || !(await unlock(c))) $("lock-code").focus();
+})();

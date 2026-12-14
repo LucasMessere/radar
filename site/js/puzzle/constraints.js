@@ -1,0 +1,108 @@
+// Puzzle rules drawn on the photo cards (port of generator/constraints.py).
+// A rule is a plain object, e.g. {type: "col_has", symbol: "triangle", col: "B"}.
+import { SYMBOL_FR, SYMBOL_GLYPHS, cellName, colLetter, colOf, parseCellName, rowOf } from "./polyomino.js";
+
+export class Solution {
+  constructor(grid, placements, holes, kindNames) {
+    this.grid = grid;
+    this.placements = placements;
+    this.holes = [...holes];              // visible cells, reading order
+    this.holeSet = new Set(holes);
+    this.kindNames = kindNames;
+    this.symCells = {};
+    for (const p of placements) for (const [k, s] of p.symbols) (this.symCells[s] ||= []).push(k);
+  }
+  pieceCells(name) {
+    const kinds = new Set(this.kindNames.map((n, i) => (n.includes(name) ? i : -1)).filter((i) => i >= 0));
+    return this.placements.filter((p) => kinds.has(p.kind)).flatMap((p) => p.cells);
+  }
+  toDict() {
+    return {
+      holes: this.holes.map(cellName),
+      pieces: this.placements.map((p) => ({
+        piece: this.kindNames[p.kind][0], cells: p.cells.map(cellName),
+        symbols: Object.fromEntries(p.symbols.map(([k, s]) => [cellName(k), s])),
+      })),
+    };
+  }
+}
+
+const colIdx = (c) => c.col.toUpperCase().charCodeAt(0) - 65;
+const sc = (s, sym) => s.symCells[sym] || [];
+function adjacent(a, b) {
+  const bs = new Set(b);
+  return a.some((k) => [16, -16, 1, -1].some((d) => {
+    if ((d === 1 && colOf(k) === 15) || (d === -1 && colOf(k) === 0)) return false;
+    return bs.has(k + d);
+  }));
+}
+const rowsOf = (cells) => new Set(cells.map(rowOf));
+const colsOf = (cells) => new Set(cells.map(colOf));
+const meets = (a, b) => [...a].some((x) => b.has(x));
+
+export const CHECKS = {
+  col_has: (c, s) => sc(s, c.symbol).some((k) => colOf(k) === colIdx(c)),
+  row_has: (c, s) => sc(s, c.symbol).some((k) => rowOf(k) === c.row - 1),
+  col_not: (c, s) => !sc(s, c.symbol).some((k) => colOf(k) === colIdx(c)),
+  row_not: (c, s) => !sc(s, c.symbol).some((k) => rowOf(k) === c.row - 1),
+  cell_is: (c, s) => sc(s, c.symbol).includes(parseCellName(c.cell)),
+  adjacent: (c, s) => adjacent(sc(s, c.symbol), sc(s, c.symbol2)),
+  not_adjacent: (c, s) => !adjacent(sc(s, c.symbol), sc(s, c.symbol2)),
+  same_row: (c, s) => meets(rowsOf(sc(s, c.symbol)), rowsOf(sc(s, c.symbol2))),
+  same_col: (c, s) => meets(colsOf(sc(s, c.symbol)), colsOf(sc(s, c.symbol2))),
+  piece_touches_edge: (c, s) => s.pieceCells(c.piece).some((k) => s.grid.isEdge(k)),
+  piece_not_edge: (c, s) => !s.pieceCells(c.piece).some((k) => s.grid.isEdge(k)),
+  cell_visible: (c, s) => s.holeSet.has(parseCellName(c.cell)),
+};
+
+export function check(c, sol) {
+  const fn = CHECKS[c.type];
+  if (!fn) throw new Error(`unknown rule type ${c.type}`);
+  return fn(c, sol);
+}
+export const checkAll = (cs, sol) => cs.every((c) => check(c, sol));
+
+// Preference when several rules work: symbol rules first, "cell stays visible" last (gives a lot away).
+export const PREFERENCE = { col_has: 0, row_has: 0, same_row: 1, same_col: 1, adjacent: 1, col_not: 2, row_not: 2,
+  not_adjacent: 2, cell_is: 3, piece_not_edge: 3, piece_touches_edge: 3, cell_visible: 5 };
+
+/** Every rule that is TRUE for this solution (the day's rule is picked among them). */
+export function candidates(sol, pieceNames) {
+  const out = [], g = sol.grid;
+  const syms = Object.keys(sol.symCells).sort();
+  for (const s of syms) {
+    const cells = sol.symCells[s];
+    const cols = [...colsOf(cells)].sort((a, b) => a - b), rows = [...rowsOf(cells)].sort((a, b) => a - b);
+    for (const k of cols) out.push({ type: "col_has", symbol: s, col: colLetter(k) });
+    for (const r of rows) out.push({ type: "row_has", symbol: s, row: r + 1 });
+    for (let k = 0; k < g.cols; k++) if (!cols.includes(k)) out.push({ type: "col_not", symbol: s, col: colLetter(k) });
+    for (let r = 0; r < g.rows; r++) if (!rows.includes(r)) out.push({ type: "row_not", symbol: s, row: r + 1 });
+    if (cells.length === 1) out.push({ type: "cell_is", symbol: s, cell: cellName(cells[0]) });
+  }
+  syms.forEach((a, i) => syms.slice(i + 1).forEach((b) => {
+    for (const t of ["adjacent", "not_adjacent", "same_row", "same_col"]) {
+      const c = { type: t, symbol: a, symbol2: b };
+      if (check(c, sol)) out.push(c);
+    }
+  }));
+  for (const name of pieceNames) for (const t of ["piece_touches_edge", "piece_not_edge"]) {
+    const c = { type: t, piece: name };
+    if (check(c, sol)) out.push(c);
+  }
+  for (const k of sol.holes) out.push({ type: "cell_visible", cell: cellName(k) });
+  return out;
+}
+
+/** The rule as written on the photo card (French, for the player). */
+export function textFr(c, labels = {}) {
+  const a = SYMBOL_FR[c.symbol] || "", b = SYMBOL_FR[c.symbol2] || "", g = SYMBOL_GLYPHS[c.symbol] || "";
+  const piece = labels[c.piece] || c.piece || "";
+  return ({
+    col_has: `${g} en colonne ${c.col}`, row_has: `${g} en ligne ${c.row}`,
+    col_not: `pas de ${g} en colonne ${c.col}`, row_not: `pas de ${g} en ligne ${c.row}`,
+    cell_is: `${a} est en ${c.cell}`, adjacent: `${a} touche ${b}`, not_adjacent: `${a} ne touche pas ${b}`,
+    same_row: `${a} et ${b} sont sur la même ligne`, same_col: `${a} et ${b} sont dans la même colonne`,
+    piece_touches_edge: `la pièce ${piece} touche le bord`, piece_not_edge: `la pièce ${piece} ne touche pas le bord`,
+    cell_visible: `la case ${c.cell} reste visible`,
+  })[c.type] || JSON.stringify(c);
+}
