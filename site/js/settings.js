@@ -612,7 +612,7 @@ function renderPublish() {
   if (state.published) $("publish-msg").textContent = `Last published: ${new Date(state.published.at).toLocaleString("en-GB")}.`;
 }
 
-async function preview() {
+async function preview(phone = false) {
   const [p, err] = readyCheck();
   const m = $("preview-msg");
   if (err) { m.textContent = err; return; }
@@ -620,10 +620,10 @@ async function preview() {
   const game = await buildGame(p, extra(), { dateLock: false, test: true });
   try {
     localStorage.setItem(PREVIEW_KEY, JSON.stringify(game));
-    localStorage.removeItem("radar.preview.v1");    // start the preview from scratch
+    localStorage.removeItem(phone ? "radar.preview.phone.v1" : "radar.preview.v1");    // start the preview from scratch
   } catch { m.textContent = "Could not store the preview (private browsing?)."; return; }
   m.textContent = "Ready: the game opened in a new tab.";
-  window.open("./?test=preview", "_blank");
+  window.open(phone ? "./?test=preview&device=phone" : "./?test=preview&device=tablet", "_blank");
 }
 
 async function realGame() {
@@ -728,7 +728,8 @@ function start() {
   $("rows-cols").onchange = (e) => { state.rows_cols_only = e.target.checked; save(); renderPuzzles(); };
   $("gen-btn").onclick = () => generate(false);
   $("reroll-btn").onclick = () => generate(true);
-  $("preview-btn").onclick = preview;
+  $("preview-btn").onclick = () => preview(false);
+  $("preview-phone-btn").onclick = () => preview(true);
   $("default-check").onchange = (e) => { state.keep_default = e.target.checked; save(); renderPublish(); };
   $("gh-repo").onchange = (e) => { state.github.repo = e.target.value.trim(); save(); };
   $("gh-token").onchange = (e) => { state.github.token = e.target.value.trim(); save(); };

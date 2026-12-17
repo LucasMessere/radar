@@ -33,6 +33,12 @@ cd site; ..\.venv\Scripts\python -m http.server 8765
 
 then open http://127.0.0.1:8765/?test=1 (the Menu shows the test answers).
 
+Tablet or phone: the site picks by screen size. The tablet (iPad or PC) plays the 7 days and, at the
+end, finds the 3 signals, the trace and gives a **key**. The phone only shows the countdown to the
+last piece and "Utiliser une trace": the key opens the walk there, starting at home. To try both on
+the PC, add `&device=tablet` or `&device=phone` to the address (each keeps its own progress). The
+settings page has the same two buttons: "Play it now (tablet)" and "Her phone".
+
 ## The real game, step by step
 
 1. **Places**: copy `examples\places.yaml` to `config\places.yaml` and fill in the 6 places,
@@ -72,8 +78,8 @@ Her copy goes on a separate website that holds only what she needs.
 ## Checks
 
 `.venv\Scripts\python -m pytest -q` runs the automatic tests (solver, geometry, encryption).
-`node tools\e2e.mjs <folder>` plays the whole test game in Edge and saves screenshots
-(the local server must be running).
+`node tools\e2e.mjs <folder> [address] [1180x820]` plays the whole test game in Edge (tablet up to
+the key, then a phone that takes the key and walks) and saves screenshots (the local server must be running).
 
 ## Credits
 

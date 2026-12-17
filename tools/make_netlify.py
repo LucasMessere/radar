@@ -24,7 +24,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent
 SITE = SRC / "site"
-GAME_JS = ["app.js", "audio.js", "crypto.js", "dither.js", "geo.js", "radar.js", "search.js", "state.js", "words.js"]
+GAME_JS = ["app.js", "audio.js", "crypto.js", "dither.js", "geo.js", "radar.js", "search.js", "state.js", "trace.js", "words.js"]
 COPY = ["index.html", "manifest.webmanifest", "sw.js", "icons/icon-192.png", "icons/icon-512.png",
         "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "css/app.css", "css/theme.css", "fonts/VT323-subset.woff2", "fonts/VT323-Regular.ttf",
         "fonts/OFL-VT323.txt", "vendor/leaflet.js", "vendor/leaflet.css", "vendor/geographiclib-geodesic.min.js",

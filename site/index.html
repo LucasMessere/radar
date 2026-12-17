@@ -49,6 +49,18 @@
   <span id="route-pct">0 %</span>
 </div>
 
+<div class="screen keyscr" id="key" hidden role="dialog" aria-modal="true" aria-labelledby="key-h">
+  <pre class="log" id="key-log"></pre>
+  <h1 id="key-h">Clé de liaison</h1>
+  <div class="key-out" id="key-out" role="img"></div>
+  <p id="key-help" hidden>Sur ton téléphone : ouvre le radar, touche « Utiliser une trace » et entre cette clé.</p>
+  <div class="row" id="key-actions" hidden>
+    <button class="btn" id="key-copy">Copier la clé</button>
+    <button class="btn btn--ghost" id="key-close">Fermer</button>
+  </div>
+  <p id="key-msg" role="status"></p>
+</div>
+
 <div class="screen final" id="final" hidden role="dialog" aria-modal="true" aria-labelledby="final-h">
   <pre class="final__log" id="final-log"></pre>
   <div class="heart" id="final-heart" aria-hidden="true"></div>
@@ -67,7 +79,7 @@
     <p id="install-how"></p>
     <div class="row"><button class="btn btn--small" id="install-btn" hidden>Installer le radar</button></div>
   </section>
-  <section>
+  <section id="resume-sec">
     <p>Code de reprise : à recopier si tu changes de téléphone ou de navigateur.</p>
     <div class="code-out" id="resume-out"></div>
     <div class="row"><button class="btn btn--small" id="resume-copy">Copier le code</button></div>

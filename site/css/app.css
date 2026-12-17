@@ -73,6 +73,9 @@ button, input { font: inherit; color: inherit; }
 }
 .field input::placeholder { color: var(--muted); }
 label.lbl { display: block; margin: 10px 0 4px; }
+/* the trace key is long: the field takes the whole width, the button goes under it */
+.field--key { flex-direction: column; }
+.field--key input { font-size: 21px; letter-spacing: 0; }
 
 /* ---------- bottom sheet ---------- */
 .sheet {
@@ -183,6 +186,26 @@ label.lbl { display: block; margin: 10px 0 4px; }
   margin: calc(var(--c) * -4) 0 0 calc(var(--c) * -4); border-radius: 50%; border: 2px dashed var(--signal); z-index: -1;
   opacity: 0; animation: ping 2.4s steps(6) infinite; pointer-events: none; }
 @keyframes ping { 0% { opacity: 1; transform: scale(.9); } 70%, 100% { opacity: 0; transform: scale(1.35); } }
+
+/* day 7 on the tablet: the signals, the clue, the key */
+.signals { list-style: none; padding: 0; margin: 10px 0 0; }
+.signals li + li { border-top: 1px dashed var(--ink); }
+.signals button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 0;
+  background: none; border: 0; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.sig-n { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; background: var(--signal); color: var(--paper); }
+.d7-action { margin-top: 16px; }
+.found-h { color: var(--signal); letter-spacing: .06em; margin-top: 12px !important; }
+.coords { font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; margin: 4px 0 10px; }
+.clue { border-left: 4px solid var(--signal); padding: 4px 0 4px 12px; font-size: 1.1em; }
+.sig-hit { border-radius: 50%; cursor: pointer; }
+.sig-hit:focus-visible { outline: 3px solid var(--signal); outline-offset: 0; }
+.keyscr { gap: 14px; }
+.keyscr .log { flex: 0 0 auto; min-height: 3.6em; }
+.key-out { display: flex; flex-wrap: wrap; gap: 10px; min-height: 64px; }
+.key-out span { padding: 4px 10px; border: 2px solid var(--signal); color: var(--signal); font-size: 40px; line-height: 1;
+  letter-spacing: .08em; font-variant-numeric: tabular-nums; min-width: 4.6ch; text-align: center; user-select: all; }
+@media (max-width: 380px) { .key-out span { font-size: 32px; } }
+@media (min-width: 768px) { .key-out span { font-size: 56px; } .coords { font-size: 44px; } }
 
 /* menu */
 dialog.menu {

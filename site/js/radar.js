@@ -20,6 +20,8 @@ export class Radar {
     this.blobs = [];   // {id, lat, lon, r, born, fade (1 = visible), to: {lat, lon, t0}}
     this.boxes = [];   // {order, lat, lon, done, born}
     this.walk = null;  // {pts, t0, dur}
+    this.dots = [];    // day 7 on the tablet: the real box spots, pulsing red {lat, lon, born, sel}
+    this.dim = null;   // time when every circle starts fading into the background (day 7 replay)
     this.me = null;    // {lat, lon, acc}
     this.sweep = true; // per-circle sweeps on/off (off during the walk)
     this.last = 0;
@@ -116,10 +118,13 @@ export class Radar {
     ctx.imageSmoothingEnabled = false;
     const breathe = reduced ? 0.5 : (Math.sin(t / 380) + 1) / 2;
     const newest = this.circles.length ? this.circles[this.circles.length - 1].id : null;
+    const fadeK = this.dim == null ? 0 : ease(Math.max(0, t - this.dim) / 1500);
+    const live = this.circles.filter((c) => t >= c.born); // not yet drawn during the replay
 
     // 1) each day's own radar sweep, centred on its place and clipped to its circle
-    if (this.sweep && !reduced) {
-      for (const c of this.circles) {
+    if (this.sweep && !reduced && fadeK < 1) {
+      ctx.globalAlpha = 1 - fadeK;
+      for (const c of live) {
         const g = ease((t - c.born) / 1800);
         ctx.save();
         const [cx, cy] = this.circlePath(c, g);
@@ -144,11 +149,13 @@ export class Radar {
         ctx.stroke();
         ctx.restore();
       }
+      ctx.globalAlpha = 1;
     }
 
     // 2) circles
-    for (const c of this.circles) {
+    for (const c of live) {
       const g = ease((t - c.born) / 1800);
+      ctx.globalAlpha = 1 - fadeK * (c.home ? 0.55 : 0.8);
       this.circlePath(c, g);
       const walking = !!this.walk;
       if (walking && !c.home) { // day circles fade into the background on the walk
@@ -168,6 +175,7 @@ export class Radar {
         ctx.stroke();
       }
     }
+    ctx.globalAlpha = 1;
 
     // 3) blurred crossings
     for (const b of this.blobs) {
@@ -237,10 +245,41 @@ export class Radar {
       ctx.lineJoin = "miter"; ctx.lineCap = "butt";
     }
 
+    // 4b) day 7 on the tablet: the real box spots, pulsing red
+    for (const d of this.dots) {
+      if (t < d.born) continue;
+      const [x, y] = this.px(d.lat, d.lon);
+      const on = ease((t - d.born) / 500);
+      if (!reduced) {
+        const ph = ((t - d.born) % 1600) / 1600;
+        ctx.beginPath();
+        ctx.arc(x, y, (8 + 30 * ph) * u, 0, Math.PI * 2);
+        ctx.lineWidth = 2 * u;
+        ctx.strokeStyle = this.pat.signal[Math.round(16 * (1 - ph))];
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, 11 * u * on, 0, Math.PI * 2);
+      ctx.fillStyle = this.pat.signal[Math.round(8 + 6 * breathe)];
+      ctx.fill();
+      const cr = 5 * u * on;
+      ctx.fillStyle = this.col.signal;
+      ctx.fillRect(x - cr, y - cr, cr * 2, cr * 2);
+      if (d.sel) { // corner brackets around the one she is looking at
+        const s = 22 * u, l = 8 * u;
+        ctx.fillStyle = this.col.ink;
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.fillRect(x + sx * s - (sx > 0 ? 2 * u : 0), y + sy * s - (sy > 0 ? l : 0), 2 * u, l);
+          ctx.fillRect(x + sx * s - (sx > 0 ? l : 0), y + sy * s - (sy > 0 ? 2 * u : 0), l, 2 * u);
+        }
+      }
+    }
+
     // 5) place points + day labels (above the circles)
-    for (const c of this.circles) {
+    for (const c of live) {
       const age = t - c.born;
       const [cx, cy] = this.px(c.lat, c.lon);
+      ctx.globalAlpha = c.home ? 1 : 1 - fadeK * 0.7;
       const pr = (3 + (age < 6000 ? Math.round(2 * breathe) : 0)) * u;
       ctx.fillStyle = c.home ? this.col.signal : this.col.ink;
       ctx.fillRect(cx - pr, cy - pr, pr * 2, pr * 2);
@@ -253,6 +292,7 @@ export class Radar {
         ctx.strokeRect(cx - rr, cy - rr, rr * 2, rr * 2);
       }
       if (c.label) this.label(c.label, cx + 9 * u, cy - 9 * u, c.home ? this.col.signal : this.col.ink);
+      ctx.globalAlpha = 1;
     }
 
     // 6) boxes

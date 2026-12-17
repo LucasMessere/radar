@@ -61,7 +61,9 @@ const step = async (k, { wrongRadius, wrongPlace, shots } = {}) => {
   await page.click("text=Chercher");
 };
 
-await page.goto(base + (NAME === "rehearsal" ? "?test=rehearsal" : "?test=1"));
+// the tablet plays days 1 to 7 and makes the key; ?device= forces the layout (test copy only)
+const QS = NAME === "rehearsal" ? "?test=rehearsal" : "?test=1";
+await page.goto(base + QS + "&device=tablet");
 await page.waitForSelector("#boot-go:not([hidden])", { timeout: 15000 });
 await shot("boot", 300);
 await page.click("#boot-go");
@@ -81,32 +83,43 @@ await page.click("#menu-btn");
 await shot("menu", 300);
 await page.click("#menu-close");
 await step(6);
-await page.waitForTimeout(5000);
-await shot("analysis-running", 0);
-await page.waitForSelector(".scan-end:not([hidden])", { timeout: 30000 });
-await shot("analysis-done", 1200);
-// reload in the middle of day 7: the analysis must come back, ready to compute
+await page.waitForSelector("text=Calculer les intersections", { timeout: 20000 });
+await shot("home-circle", 1200);
+// reload in the middle of day 7: it must come back, ready to compute
 await page.reload();
-await page.waitForSelector(".scan-end:not([hidden])", { timeout: 20000 });
-await page.click("text=Calculer l'itinéraire optimal");
+await page.click("text=Calculer les intersections", { timeout: 20000 });
 await page.waitForSelector("#route:not([hidden])", { timeout: 20000 });
-await shot("route", 3000);
-await page.waitForSelector("#route", { state: "hidden", timeout: 20000 });
-await page.waitForSelector("text=Prochaine", { timeout: 15000 });
-await shot("walk", 6000);
-await page.click("text=Me localiser");
-await shot("walk-gps", 6000);
-for (let b = 0; b < plan.boxes.length; b++) await page.click("text=trouvée ✓");
-// the end plays once: log, heart, typed message, then the button appears
-await page.waitForSelector("#final-map", { state: "visible", timeout: 60000 });
-await shot("final", 1800);
-// reload: progress must come back
+await shot("intersections", 3000);
+await page.waitForSelector("#route", { state: "hidden", timeout: 30000 });
+await shot("replay", 3500);
+await page.waitForSelector("text=Relier les signaux", { timeout: 30000 });
+await shot("signals", 1500);
+await page.locator(".signals button").first().click();
+await page.waitForSelector(".found-h");
+await shot("clue", 1800);
+await page.click("text=‹ Signaux");
+await page.waitForTimeout(1600);
+await page.locator(".sig-hit").nth(1).click();   // the red dot on the map works too
+await page.waitForSelector("text=Signal suivant");
+const clue2 = await page.textContent(".coords");
+await page.click("text=‹ Signaux");
+await page.click("text=Relier les signaux");
+await page.waitForSelector("#route:not([hidden])", { timeout: 20000 });
+await page.waitForSelector("#route", { state: "hidden", timeout: 30000 });
+await page.waitForSelector("text=Suivre la trace", { timeout: 15000 });
+await shot("trace", 5500);
+await page.click("text=Suivre la trace");
+await page.waitForSelector("#key-actions:not([hidden])", { timeout: 30000 });
+await shot("key", 600);
+const key = await page.getAttribute("#key-out", "data-key");
+await page.click("#key-close");
 await page.reload();
-await page.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
+await page.waitForSelector("text=Revoir la clé", { timeout: 20000 });
+await shot("key-done", 1500);
 // E2E_HER_COPY=1: the folder built by make_netlify.py (test modes off, progress saved as "radar.v1")
 const KEY = process.env.E2E_HER_COPY ? "radar.v1" : `radar.${NAME}.v1`;
-const resumed = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
-// resume code: carry the progress to a fresh browser (empty storage) with the code only
+const tablet = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
+// resume code: carry the tablet's progress to a fresh browser (empty storage) with the code only
 const resumeCode = await page.evaluate((key) => import("./js/state.js")
   .then((m) => m.encodeResume(JSON.parse(localStorage.getItem(key)))), KEY);
 const ctx2 = await browser.newContext({ viewport: { width: vw, height: vh } });
@@ -116,14 +129,53 @@ await p2.goto(page.url());
 await p2.click("text=Allumer le radar");
 await p2.waitForTimeout(1500);
 await p2.click("#menu-btn");
-await p2.fill("#resume-in", resumeCode.slice(0, -1) + (resumeCode.endsWith("A") ? "B" : "A"));
+await p2.fill("#resume-in", resumeCode.slice(0, 1) + (resumeCode[1] === "A" ? "B" : "A") + resumeCode.slice(2));
 await p2.click("#resume-go");
 const badMsg = await p2.textContent("#resume-msg");
 await p2.fill("#resume-in", resumeCode.toLowerCase());
 await Promise.all([p2.waitForEvent("load"), p2.click("#resume-go")]);
 await p2.waitForTimeout(1500);
 const moved = await p2.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
-const same = JSON.stringify([moved.found, moved.boxes]) === JSON.stringify([resumed.found, resumed.boxes]);
-console.log(JSON.stringify({ errors, resumedBoxes: resumed.boxes, found: resumed.found,
-  resumeCode, typoRejected: /invalide/i.test(badMsg), resumeCodeWorks: same }));
+const same = JSON.stringify(moved.found) === JSON.stringify(tablet.found);
+
+// the phone: only the countdown and "Utiliser une trace"; the key opens the walk, which starts at home
+const home = plan.home || plan.days[plan.days.length - 1];
+const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  geolocation: { latitude: home.lat + 0.01, longitude: home.lon }, permissions: ["geolocation"] });
+const p3 = await ctx3.newPage();
+p3.on("pageerror", (e) => errors.push("phone: " + e));
+p3.on("console", (m) => { if (m.type() === "error") errors.push("phone: " + m.text()); });
+const pshot = async (name, wait = 600) => {
+  await p3.waitForTimeout(wait); n++;
+  await p3.screenshot({ path: `${out}/${String(n).padStart(2, "0")}-${name}.png` });
+};
+await p3.goto(base + QS + "&device=phone");
+await p3.click("#boot-go", { timeout: 15000 });
+await p3.waitForSelector("text=Utiliser une trace");
+const phoneResumeHidden = await p3.evaluate(() => { document.getElementById("menu-btn").click();
+  const h = document.getElementById("resume-sec").hidden; document.getElementById("menu").close(); return h; });
+await pshot("phone-start", 1200);
+await p3.click("text=Utiliser une trace");
+await p3.fill("#trace-in", key.slice(0, 3) + (key[3] === "A" ? "B" : "A") + key.slice(4));
+await p3.click("text=Charger");
+await p3.waitForSelector("text=CLÉ INVALIDE");
+await pshot("phone-bad-key", 400);
+await p3.fill("#trace-in", key.toLowerCase());
+await p3.click("text=Charger");
+await p3.waitForSelector("text=Départ : la maison", { timeout: 30000 });
+await pshot("phone-walk-home", 3000);
+await p3.click("text=Me localiser");
+await p3.waitForTimeout(1500);
+await ctx3.setGeolocation({ latitude: home.lat, longitude: home.lon });   // she reaches the house
+await p3.waitForSelector("text=Boîte n°1", { timeout: 15000 });
+await pshot("phone-walk-box1", 2000);
+for (let b = 0; b < plan.boxes.length; b++) await p3.click("text=trouvée ✓");
+// the end plays once: log, heart, typed message, then the button appears
+await p3.waitForSelector("#final-map", { state: "visible", timeout: 60000 });
+await pshot("final", 1800);
+await p3.reload();
+await p3.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
+const phone = await p3.evaluate((key) => JSON.parse(localStorage.getItem(key)), process.env.E2E_HER_COPY ? KEY : KEY.replace(".v1", ".phone.v1"));
+console.log(JSON.stringify({ errors, key, clue2, tabletStage: tablet.d7, phoneBoxes: phone.boxes, phoneHome: phone.home,
+  phoneResumeHidden, resumeCode, typoRejected: /invalide/i.test(badMsg), resumeCodeWorks: same }));
 await browser.close();

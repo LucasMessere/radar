@@ -1,5 +1,6 @@
 // Radar: the daily flow. Enter the radius -> decrypt the day -> search the place -> circle,
-// crossings -> on the last day, route computation and the walk with live GPS.
+// crossings -> on the last day, the tablet finds the signals and the trace and gives a key;
+// the phone takes the key and guides the walk with live GPS.
 
 import { decryptDay, dayPassword, normRadius } from "./crypto.js";
 import { createDitherLayer, hexToRgb, SOURCES } from "./dither.js";
@@ -9,6 +10,7 @@ import { searchAll, suggest } from "./search.js";
 import { beep, sound, unlockAudio } from "./audio.js";
 import { dist, fmtDist } from "./geo.js";
 import { matchesWords } from "./words.js";
+import { encodeTrace, decodeTrace } from "./trace.js";
 
 const $ = (id) => document.getElementById(id);
 // OWNER_TOOLS: test modes (?test=...) and the hidden door to the settings page.
@@ -23,6 +25,11 @@ const PREVIEW_KEY = "radar.preview.game";
 const DATA_URL = TEST ? `data/game.${TEST_FILE}.enc.json` : "data/game.enc.json";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const WIDE = matchMedia("(min-width: 768px)"); // PC / iPad: side panel instead of bottom sheet
+// Phone or tablet. The phone never solves anything: it shows the countdown to the last piece,
+// then walks with the key made on the tablet. Decided by screen size (an iPad says it is a Mac);
+// ?device=phone or ?device=tablet forces it (owner tests only).
+const DEVICE = OWNER_TOOLS ? new URLSearchParams(location.search).get("device") : null;
+const PHONE = DEVICE ? DEVICE === "phone" : Math.min(screen.width, screen.height) < 700;
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 let game, store, map, radar, tiles, detail, names;
@@ -53,7 +60,7 @@ function say(msg) { $("live").textContent = msg; }
  *  is inert (no keyboard or screen reader access) and focus moves into it. */
 function showScreen(id, on) {
   $(id).hidden = !on;
-  const anyUp = ["boot", "route", "final"].some((s) => !$(s).hidden);
+  const anyUp = ["boot", "route", "final", "key"].some((s) => !$(s).hidden);
   for (const s of ["#map", ".hud", "#sheet"]) document.querySelector(s).inert = anyUp;
   if (on) {
     // focus the layer itself (no ring on the button on phones); Tab then reaches its button
@@ -70,9 +77,8 @@ function cssColors() {
            signal: s.getPropertyValue("--signal").trim() };
 }
 
-function scramble(node, finalText, ms = 700) {
+function scramble(node, finalText, ms = 700, chars = "0123456789-.JX#%") {
   if (reduced) { node.textContent = finalText; return; }
-  const chars = "0123456789-.JX#%";
   const t0 = performance.now();
   const step = (t) => {
     const k = Math.min(1, (t - t0) / ms);
@@ -84,10 +90,13 @@ function scramble(node, finalText, ms = 700) {
   requestAnimationFrame(step);
 }
 
-function todayISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** When day `iso` opens: that date at the daily opening hour (midnight unless the game says otherwise). */
+function openTime(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d, game.unlock_hour || 0).getTime();
 }
+const hourText = () => (game.unlock_hour ? `à ${game.unlock_hour} h` : "à minuit");
+const pad2 = (v) => String(v).padStart(2, "0");
 
 function fmtDate(iso) {
   const [, m, d] = iso.split("-").map(Number);
@@ -99,7 +108,7 @@ const last = () => game.days.length - 1;
 function status(k) {
   if (store.data.found[k]) return "done";
   if (k > 0 && !store.data.found[k - 1]) return "wait";
-  if (game.date_lock && todayISO() < game.days[k].date) return "date";
+  if (game.date_lock && Date.now() < openTime(game.days[k].date)) return "date";
   return "active";
 }
 
@@ -123,10 +132,10 @@ function setPalette(p) {
 function setSheet(title, body, { min = false } = {}) {
   const hadFocus = $("sheet").contains(document.activeElement) || document.activeElement === document.body;
   $("sheet-title").textContent = title;
-  $("sheet-body").replaceChildren(...[body].flat());
+  $("sheet-body").replaceChildren(...[body].flat().filter((x) => x != null));
   setMin(min);
   // the focused control was just removed: put focus on the panel title, not back at the page top
-  if (hadFocus && !$("sheet").contains(document.activeElement) && $("boot").hidden && $("route").hidden && $("final").hidden)
+  if (hadFocus && !$("sheet").contains(document.activeElement) && $("boot").hidden && $("route").hidden && $("final").hidden && $("key").hidden)
     $("sheet-handle").focus({ preventScroll: true });
 }
 
@@ -144,14 +153,16 @@ function setMin(min) {
 
 function hud() {
   const s = $("hud-status");
+  if (PHONE && !store.data.route) { s.textContent = "Liaison mobile"; return; }
   if (store.data.route) {
     const n = game.boxes?.length || 0;
     const done = store.data.boxes.length;
-    s.textContent = done >= n ? "Toutes les boîtes trouvées" : `Balade : boîte ${done + 1}/${n}`;
+    s.textContent = store.data.home === false ? "Balade : départ de la maison"
+      : done >= n ? "Toutes les boîtes trouvées" : `Balade : boîte ${done + 1}/${n}`;
     return;
   }
   const k = game.days.findIndex((_, i) => status(i) !== "done");
-  if (k < 0) { s.textContent = "Croisements analysés"; return; }
+  if (k < 0) { s.textContent = ["Cercle maison reçu", "Signaux confirmés", "Tracé trouvé", "Clé de liaison prête"][store.data.d7 || 0]; return; }
   const st = status(k);
   s.replaceChildren();
   if (st === "active") s.append(el("span", { class: "dot", "aria-hidden": "true" }), `${code(k)} reçue`);
@@ -162,7 +173,8 @@ function hud() {
 function renderList() {
   hud();
   if (store.data.route) return renderWalk();
-  if (game.boxes && store.data.found[last()]) return showAnalysis(false);
+  if (PHONE) return renderPhone();
+  if (game.boxes && store.data.found[last()]) return renderD7();
   const items = game.days.map((d, k) => {
     const st = status(k);
     const blk = blocks[k];
@@ -170,7 +182,7 @@ function renderList() {
     const what = st === "done" ? `${blk?.name ?? "reçue"} · ${store.data.radii[k]} km`
       : st === "active" ? (store.data.radii[k] ? `rayon ${store.data.radii[k]} km : lieu à trouver` : "en attente du rayon")
       : st === "date" ? `s'ouvre le ${fmtDate(d.date)}`
-      : game.date_lock && todayISO() < d.date ? `le ${fmtDate(d.date)}` : `après ${code(k - 1)}`;
+      : game.date_lock && Date.now() < openTime(d.date) ? `le ${fmtDate(d.date)}` : `après ${code(k - 1)}`;
     return el("li", { class: st === "active" ? "is-active" : "" },
       el("button", { disabled: st === "date" || st === "wait", onclick: () => (st === "done" ? focusDay(k) : renderDay(k)) },
         el("span", { class: "code" }, code(k)), el("span", { class: "state", "aria-hidden": "true" }, glyph),
@@ -181,37 +193,43 @@ function renderList() {
   const firstOpen = game.days.findIndex((_, i) => status(i) !== "done");
   const cd = next >= 0 && next === firstOpen
     ? el("div", { class: "countdown" },
-        el("p", {}, `Prochaine transmission : ${code(next)}, le ${fmtDate(game.days[next].date)} à minuit`),
+        el("p", {}, `Prochaine transmission : ${code(next)}, le ${fmtDate(game.days[next].date)} ${hourText()}`),
         el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtCountdown(game.days[next].date)))
     : null;
   setSheet("Transmissions", [cd, el("ul", { class: "tx" }, items)]);
   watchClock(next >= 0 && next === firstOpen ? game.days[next].date : null);
 }
 
-/** Time left until local midnight at the start of `iso`, as "12 j 05:12:33" or "05:12:33". */
+/** Time left until day `iso` opens, as "12 j 05:12:33" or "05:12:33". */
 function fmtCountdown(iso) {
-  const [y, m, d] = iso.split("-").map(Number);
-  let s = Math.max(0, Math.floor((new Date(y, m - 1, d) - Date.now()) / 1000));
+  let s = Math.max(0, Math.floor((openTime(iso) - Date.now()) / 1000));
   const days = Math.floor(s / 86400); s %= 86400;
-  const hms = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
+  const hms = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map(pad2).join(":");
   return days ? `${days} j ${hms}` : hms;
 }
 
+/** Same, in hours only (the phone): "143 h 12 min 05 s". */
+function fmtHours(iso) {
+  const s = Math.max(0, Math.floor((openTime(iso) - Date.now()) / 1000));
+  return `${Math.floor(s / 3600)} h ${pad2(Math.floor((s % 3600) / 60))} min ${pad2(s % 60)} s`;
+}
+
 let clock = null;
-/** Ticks the countdown every second; when the date arrives, the day opens by itself. */
-function watchClock(iso) {
+/** Ticks the countdown every second; when the moment comes, `onOpen` runs (by default the day opens). */
+function watchClock(iso, onOpen = () => { if (!store.data.route && !$("sheet-body").querySelector("form")) renderList(); else hud(); },
+                    fmt = fmtCountdown) {
   clearInterval(clock); clock = null;
   if (!iso) return;
   clock = setInterval(() => {
-    if (todayISO() >= iso) {
+    if (Date.now() >= openTime(iso)) {
       clearInterval(clock); clock = null;
       beep("ping"); vibrate([60, 60, 60]);
       say("Nouvelle transmission reçue.");
-      if (!store.data.route && !$("sheet-body").querySelector("form")) renderList(); else hud();
+      onOpen();
       return;
     }
     const c = $("countdown");
-    if (c) c.textContent = fmtCountdown(iso);
+    if (c) c.textContent = fmt(iso);
   }, 1000);
 }
 
@@ -382,115 +400,300 @@ function reveal(k, animate) {
   const n = (blk.crossings || []).length;
   setTimeout(() => {
     if (n) { beep("cross"); say(`${n} nouveau${n > 1 ? "x" : ""} croisement${n > 1 ? "s" : ""} détecté${n > 1 ? "s" : ""}.`); }
-    if (blk.final) setTimeout(() => showAnalysis(true), 1200);
+    if (blk.final) setTimeout(renderD7, 1200);
     else setTimeout(renderList, 1200);
   }, 2000);
 }
 
-// ---------------------------------------------------------------- final day
+// ---------------------------------------------------------------- final day, tablet
+// store.data.d7: 0 = home circle up, 1 = intersections computed (the 3 red signals),
+// 2 = trace drawn, 3 = key given. Every stage comes back instantly after a reload.
 
-/** Day 7, step 1: the home circle is up; check every crossing against it, light up the real
- *  ones on the map, then offer the route computation. Resumes instantly after a reload. */
-function showAnalysis(animate) {
+const sortedBoxes = () => [...game.boxes].sort((a, b) => a.order - b.order);
+let hits = []; // invisible map buttons over the red signals
+
+function renderD7() {
+  hud();
+  if ((store.data.d7 || 0) >= 1) return renderSignals();
+  setSheet("Signal J-0", [
+    el("p", {}, `Le cercle maison est en place. ${radar.blobs.length} croisements à vérifier.`),
+    el("button", { class: "btn btn--big", onclick: () => { unlockAudio(); computeIntersections(); } }, "Calculer les intersections")]);
+  requestAnimationFrame(() => map.flyToBounds(circleBounds(blocks[last()]), { ...pad(true), duration: reduced ? 0 : 0.8 }));
+}
+
+/** Full-screen "computing" layer: lines come with the progress bar, then it closes. */
+function runLog(title, lines, ms) {
+  return new Promise((done) => {
+    const log = $("route-log"), bar = $("route-bar"), pct = $("route-pct");
+    $("route-h").textContent = title;
+    log.textContent = ""; bar.style.width = "0%"; pct.textContent = "0 %";
+    showScreen("route", true);
+    const total = reduced ? 1200 : ms;
+    const t0 = performance.now();
+    let shown = 0;
+    const tick = (t) => {
+      const k = Math.min(1, (t - t0) / total);
+      while (shown < Math.ceil(k * lines.length)) {
+        const ln = lines[shown++];
+        log.append(el("div", { class: ln.hot ? "hot" : "ok" }, ln.t));
+        beep(ln.hot ? "cross" : "tick");
+      }
+      bar.style.width = `${Math.round(k * 100)}%`;
+      pct.textContent = `${Math.round(k * 100)} %`;
+      if (k < 1) requestAnimationFrame(tick);
+      else setTimeout(() => { showScreen("route", false); done(); }, 900);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+async function computeIntersections() {
   const real = new Set(game.boxes.map((b) => b.crossing));
   const blobs = [...radar.blobs].sort((a, b) => a.id - b.id);
   const lines = [
-    { t: `> ${radar.circles.length} cercles, ${blobs.length} croisements` },
+    { t: `> ${radar.circles.length} cercles chargés, ${blobs.length} intersections` },
     { t: "> superposition du cercle maison" },
-    ...blobs.map((b) => real.has(b.id)
-      ? { t: `> croisement #${b.id} : sur le cercle maison  CONFIRMÉ`, hot: true, blob: b }
-      : { t: `> croisement #${b.id} : leurre`, blob: b }),
-    { t: `> ${real.size} points confirmés sur le cercle maison`, hot: true },
+    ...blobs.map((b, i) => real.has(b.id)
+      ? { t: `> intersection ${i + 1} : sur le cercle maison  CONFIRMÉE`, hot: true }
+      : { t: `> intersection ${i + 1} : fausse piste` }),
+    { t: `> ${real.size} signaux confirmés`, hot: true },
   ];
-  const log = el("div", { class: "scan", role: "log", "aria-live": "polite" });
-  const go = el("button", { class: "btn btn--big", onclick: () => { unlockAudio(); startRoute(); } },
-    "Calculer l'itinéraire optimal");
-  const end = el("div", { class: "scan-end", hidden: true },
-    el("p", {}, `${real.size} croisements tombent exactement sur le cercle maison. Ce ne sont pas des leurres.`), go);
-  setSheet("Analyse du signal J-0", [log, end]);
-  setMin(false);
-  // frame the home circle in the map space the panel leaves free
-  requestAnimationFrame(() => map.flyToBounds(circleBounds(blocks[last()]), { ...pad(true), duration: animate && !reduced ? 1 : 0 }));
-  const mark = (ln, now) => {
-    if (!ln.blob) return;
-    if (ln.hot) ln.blob.hot = now; else ln.blob.dim = now;
-  };
-  const add = (ln) => log.append(el("div", { class: ln.hot ? "hot" : "ok" }, ln.t));
-  if (!animate) {
-    lines.forEach((ln) => { add(ln); mark(ln, -1e9); });
-    end.hidden = false;
-    log.scrollTop = log.scrollHeight;
-    return;
-  }
-  const step = Math.min(450, 7000 / lines.length);
-  let i = 0;
-  const tick = () => {
-    if (i >= lines.length) {
-      end.hidden = false;
-      beep("found");
-      say(`${real.size} croisements confirmés. Tu peux calculer l'itinéraire.`);
-      go.focus({ preventScroll: true });
-      return;
-    }
-    const ln = lines[i++];
-    add(ln); mark(ln, performance.now());
-    log.scrollTop = log.scrollHeight;
-    beep(ln.hot ? "cross" : "tick");
-    setTimeout(tick, ln.hot ? step * 2.5 : step);
-  };
-  tick();
+  await runLog("Calcul des intersections…", lines, Math.max(5000, lines.length * 420));
+  store.data.d7 = 1; store.save();
+  replay(true);
 }
 
-function routeLines() {
-  const lines = [`> ${game.boxes.length} points retenus`, "> relevé des sentiers et des chemins",
-    "> calcul des distances à pied"];
+function enableDetail() {
+  map.setMaxZoom(18);
+  if (!detail) detail = createDitherLayer(tileColors, SOURCES.osm, { minZoom: 15 }).addTo(map);
+}
+
+/** The 3 signals and the home, framed in the map space the panel leaves free. */
+function overview(animate = true) {
+  const h = blocks[last()];
+  const b = L.latLngBounds([[h.lat, h.lon], ...game.boxes.map((x) => [x.lat, x.lon])]);
+  if (radar.walk) b.extend(L.latLngBounds(radar.walk.pts));
+  radar.dots.forEach((d) => { d.sel = false; });
+  map.flyToBounds(b, { ...pad(), maxZoom: 16, duration: animate && !reduced ? 1.2 : 0 });
+}
+
+/** The circles come back one by one, J-6 to J-0; the real box spots light up as pulsing red
+ *  signals with the home circle; then everything fades so only the signals and the home stand out. */
+function replay(animate) {
+  enableDetail();
+  const now = performance.now();
+  const step = reduced ? 300 : 900;
+  const circles = [...radar.circles].sort((a, b) => a.id - b.id);
+  circles.forEach((c, i) => { c.born = animate ? now + 800 + i * step : -1e9; });
+  const homeAt = animate ? now + 800 + (circles.length - 1) * step : -1e9;
+  for (const b of radar.blobs) b.fade = 0;
+  radar.dots = sortedBoxes().map((b, i) => ({ lat: b.lat, lon: b.lon, born: homeAt + 1500 + i * 400, sel: false }));
+  radar.dim = homeAt + 3400;
+  hits.forEach((h) => h.remove());
+  hits = sortedBoxes().map((b, i) => L.marker([b.lat, b.lon], {
+    icon: L.divIcon({ className: "sig-hit", iconSize: [48, 48] }), title: `Signal ${i + 1}`, alt: `Signal ${i + 1}`, keyboard: true,
+  }).on("click", () => showSignal(i)).addTo(map));
+  if (!animate) return;
+  setSheet("Signal J-0", el("p", {}, "Relecture des transmissions…"), { min: true });
+  const all = blocks.reduce((bb, blk) => bb.extend(circleBounds(blk)), circleBounds(blocks[0]));
+  map.flyToBounds(all, { ...pad(), duration: reduced ? 0 : 1.2 });
+  circles.forEach((c, i) => setTimeout(() => beep(c.home ? "cross" : "ping"), 800 + i * step));
+  setTimeout(() => map.flyToBounds(circleBounds(blocks[last()]), { ...pad(true), duration: reduced ? 0 : 1.2 }), 800 + (circles.length - 1) * step);
+  setTimeout(() => beep("found"), homeAt - now + 1500);
+  setTimeout(() => {
+    say(`${game.boxes.length} signaux confirmés sur le cercle maison. Touche un point rouge pour l'analyser.`);
+    renderSignals();
+    overview();
+  }, homeAt - now + 4600);
+}
+
+/** "50°31'12,3" N" */
+function dms(v, pos, neg) {
+  const a = Math.abs(v), d = Math.floor(a), mf = (a - d) * 60, m = Math.floor(mf);
+  const s = Math.min(59.9, (mf - m) * 60).toFixed(1).replace(".", ",");
+  return `${d}°${pad2(m)}'${s.padStart(4, "0")}" ${v >= 0 ? pos : neg}`;
+}
+
+function renderSignals() {
+  hud();
+  const st = store.data.d7;
+  radar.dots.forEach((d) => { d.sel = false; });
   const n = game.boxes.length;
-  const orders = n <= 1 ? 1 : [...Array(n).keys()].reduce((f, k) => f * (k + 1), 1);
-  lines.push(`> ${orders} ordres de passage testés`, "> optimisation de l'ordre de passage");
-  const walk = blocks[last()].walk;
-  if (walk?.length > 1) {
-    let m = 0;
-    for (let k = 1; k < walk.length; k++) m += dist(walk[k - 1], walk[k]);
-    lines.push(`> distance totale : ${(m / 1000).toFixed(1).replace(".", ",")} km`);
-  }
-  lines.push("> itinéraire optimal trouvé");
-  return lines;
+  const list = el("ul", { class: "signals" }, sortedBoxes().map((b, i) =>
+    el("li", {}, el("button", { onclick: () => showSignal(i) },
+      el("span", { class: "sig-n", "aria-hidden": "true" }, String(i + 1)),
+      el("span", {}, el("span", { class: "sr-only" }, `Signal ${i + 1} : `), `${dms(b.lat, "N", "S")}  ${dms(b.lon, "E", "O")}`)))));
+  const action = st === 1
+    ? el("button", { class: "btn btn--big", onclick: () => { unlockAudio(); findTrace(); } }, "Relier les signaux")
+    : st === 2
+      ? el("button", { class: "btn btn--big", onclick: () => { unlockAudio(); showKey(true); } }, "Suivre la trace")
+      : el("button", { class: "btn btn--big btn--ghost", onclick: () => showKey(false) }, "Revoir la clé");
+  setSheet("Signal J-0", [
+    el("p", {}, st === 1 ? `${n} signaux confirmés sur le cercle maison. Touche un point rouge pour l'analyser.`
+      : `Tracé trouvé : ${traceKm()} km, de la maison à la maison, par les ${n} signaux.`),
+    list,
+    el("div", { class: "row" }, el("button", { class: "btn btn--ghost btn--small", onclick: () => overview() }, "Vue d'ensemble")),
+    el("div", { class: "d7-action" }, action),
+    st === 3 ? el("p", { class: "hint" }, "Sur ton téléphone : ouvre le radar, touche « Utiliser une trace » et entre la clé.") : null,
+  ]);
 }
 
-function startRoute() {
-  const scr = $("route"), log = $("route-log"), bar = $("route-bar"), pct = $("route-pct");
-  const lines = routeLines();
-  showScreen("route", true);
-  log.textContent = "";
-  const total = reduced ? 1500 : 5500;
-  const t0 = performance.now();
-  let shown = 0;
-  const tick = (t) => {
-    const k = Math.min(1, (t - t0) / total);
-    const want = Math.floor(k * lines.length);
-    while (shown < want) {
-      const line = lines[shown++];
-      const last_ = shown === lines.length;
-      log.append(el("div", { class: last_ ? "hot" : "ok" }, line));
-      beep(last_ ? "cross" : "tick");
+function showSignal(i) {
+  const bs = sortedBoxes(), b = bs[i];
+  radar.dots.forEach((d, j) => { d.sel = j === i; });
+  map.flyToBounds(L.latLngBounds([b.lat, b.lon], [b.lat, b.lon]), { ...pad(), maxZoom: 17, duration: reduced ? 0 : 1.2 });
+  beep("found");
+  const title = el("h2", { class: "found-h" }, "INDICE TROUVÉ");
+  const back = () => { renderSignals(); overview(); };
+  setSheet(`Signal ${i + 1}`, [
+    el("button", { class: "btn btn--ghost btn--small", onclick: back }, "‹ Signaux"),
+    title,
+    el("div", { class: "coords" }, el("div", {}, dms(b.lat, "N", "S")), el("div", {}, dms(b.lon, "E", "O"))),
+    b.hint ? el("p", { class: "clue" }, b.hint) : el("p", { class: "hint" }, "Pas d'indice pour ce signal."),
+    el("div", { class: "row" },
+      el("button", { class: "btn btn--ghost btn--small", onclick: back }, "Vue d'ensemble"),
+      bs.length > 1 ? el("button", { class: "btn btn--small", onclick: () => showSignal((i + 1) % bs.length) }, "Signal suivant") : null),
+  ]);
+  scramble(title, "INDICE TROUVÉ", 600);
+  say(`Indice trouvé, signal ${i + 1}.`);
+}
+
+/** The walk: the one drawn by the owner if there is one, else straight lines home -> boxes -> home.
+ *  It always starts and ends at the home. */
+function tracePts() {
+  const blk = blocks[last()];
+  const home = [blk.lat, blk.lon];
+  if (!(blk.walk?.length > 1)) return [home, ...sortedBoxes().map((b) => [b.lat, b.lon]), home];
+  const w = [...blk.walk];
+  if (dist(w[0], home) > 150) w.unshift(home);
+  if (dist(w[w.length - 1], home) > 150) w.push(home);
+  return w;
+}
+
+function traceKm() {
+  const p = tracePts();
+  let m = 0;
+  for (let k = 1; k < p.length; k++) m += dist(p[k - 1], p[k]);
+  return (m / 1000).toFixed(1).replace(".", ",");
+}
+
+async function findTrace() {
+  const n = game.boxes.length;
+  const orders = [...Array(n).keys()].reduce((f, k) => f * (k + 1), 1);
+  await runLog("Recherche du tracé…", [
+    { t: `> ${n} signaux + point de départ` }, { t: "> relevé des sentiers et des chemins" },
+    { t: "> calcul des distances à pied" }, { t: `> ${orders} ordres de passage testés` },
+    { t: "> optimisation du parcours" }, { t: `> longueur : ${traceKm()} km` }, { t: "> tracé trouvé", hot: true },
+  ], 5500);
+  store.data.d7 = 2; store.save();
+  drawTrace(true);
+  renderSignals();
+}
+
+function drawTrace(animate) {
+  const pts = tracePts();
+  radar.walk = { pts, t0: animate ? performance.now() + 300 : -1e9, dur: 5000 };
+  if (animate) {
+    map.flyToBounds(L.latLngBounds(pts), { ...pad(), maxZoom: 16, duration: reduced ? 0 : 1.5 });
+    setTimeout(() => beep("found"), 5300);
+  }
+}
+
+/** The key for the phone, spelled out group by group like the radar decoding a signal. */
+async function showKey(animate) {
+  const key = encodeTrace(store.data.radii);
+  const out = $("key-out"), log = $("key-log");
+  out.dataset.key = key;
+  out.setAttribute("aria-label", `Clé : ${key.split("").join(" ")}`);
+  log.textContent = ""; out.replaceChildren();
+  $("key-help").hidden = true; $("key-actions").hidden = true; $("key-msg").textContent = "";
+  showScreen("key", true);
+  const groups = key.split("-");
+  if (animate && !reduced) {
+    for (const l of ["compression de la trace", "chiffrement des signaux", "génération de la clé de liaison"]) {
+      log.append(el("div", {}, `> ${l}`)); beep("tick");
+      await wait(550);
     }
-    bar.style.width = `${Math.round(k * 100)}%`;
-    pct.textContent = `${Math.round(k * 100)} %`;
-    if (k < 1) requestAnimationFrame(tick);
-    else setTimeout(() => {
-      showScreen("route", false);
-      store.data.route = true; store.save();
-      finishRoute(true);
-    }, 900);
+    for (const g of groups) {
+      const c = el("span", {}, "");
+      out.append(c);
+      scramble(c, g, 420, "0123456789ABCDEFGHJKMNPQRSTVWXYZ#%");
+      await wait(330);
+    }
+    await wait(500);
+    beep("found");
+  } else {
+    log.append(el("div", {}, "> clé de liaison générée"));
+    out.append(...groups.map((g) => el("span", {}, g)));
+  }
+  store.data.d7 = 3; store.save();
+  hud();
+  $("key-help").hidden = false; $("key-actions").hidden = false;
+}
+
+// ---------------------------------------------------------------- phone
+// Days 1 to 6 happen on the tablet. The phone shows the countdown to the last piece; then it
+// takes the key from the tablet and guides the walk.
+
+function renderPhone() {
+  hud();
+  const target = game.days[last()].date;
+  const open = !game.date_lock || Date.now() >= openTime(target);
+  setSheet("Liaison mobile", [
+    el("div", { class: "countdown" },
+      el("p", {}, open ? "Dernière pièce du puzzle reçue." : `Dernière pièce du puzzle : le ${fmtDate(target)} ${hourText()}`),
+      open ? null : el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtHours(target))),
+    el("button", { class: "btn btn--big", disabled: !open, onclick: renderKeyForm }, "Utiliser une trace"),
+  ]);
+  setMin(false);
+  watchClock(open ? null : target, renderPhone, fmtHours);
+}
+
+function renderKeyForm() {
+  hud();
+  unlockAudio();
+  const input = el("input", { id: "trace-in", autocomplete: "off", autocapitalize: "characters", spellcheck: "false",
+                              placeholder: "XXXX-XXXX-…", enterkeyhint: "go", "aria-describedby": "trace-msg trace-help" });
+  const msg = el("div", { role: "status", id: "trace-msg" });
+  const bad = (title, text) => {
+    msg.replaceChildren(el("div", { class: "sys sys--bad" }, el("div", { class: "sys__title" }, title), el("p", {}, text)));
+    beep("bad"); vibrate([30, 40, 30]);
   };
-  requestAnimationFrame(tick);
+  const form = el("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    const radii = decodeTrace(input.value, game.days.length);
+    if (!radii) return bad("CLÉ INVALIDE", "Vérifie chaque caractère.");
+    const blk = await decryptDay(game.days[last()], dayPassword(last(), radii, game.days.length), game.kdf);
+    if (!blk) return bad("CLÉ REFUSÉE", "Cette trace ne correspond à aucun signal.");
+    loadTrace(radii);
+  } },
+    el("label", { class: "lbl", for: "trace-in" }, "Clé de liaison"),
+    el("div", { class: "field field--key" }, input, el("button", { class: "btn" }, "Charger")),
+    msg);
+  setSheet("Utiliser une trace", [
+    el("button", { class: "btn btn--ghost btn--small", type: "button", onclick: renderPhone }, "‹ Retour"),
+    form,
+    el("p", { class: "hint", id: "trace-help" }, "Puissance de calcul insuffisante sur cet appareil : munissez-vous d'une tablette."),
+  ]);
+  input.focus();
+}
+
+async function loadTrace(radii) {
+  const run = runLog("Réception de la trace…", [
+    { t: "> clé acceptée" }, { t: `> déchiffrement des ${game.days.length} transmissions` },
+    { t: "> réception de la trace" }, { t: "> guidage GPS prêt", hot: true },
+  ], 3500);
+  Object.assign(store.data, { radii, found: radii.map(() => true), route: true, home: false, boxes: [] });
+  store.save();
+  await restore();
+  await run;
+  finishRoute(true);
 }
 
 function finishRoute(animate) {
   const now = performance.now();
   const blk = blocks[last()];
-  map.setMaxZoom(18);
-  if (!detail) detail = createDitherLayer(tileColors, SOURCES.osm, { minZoom: 15 }).addTo(map);
+  enableDetail();
   radar.sweep = false;
   const real = new Map(game.boxes.map((b) => [b.crossing, b]));
   for (const b of radar.blobs) {
@@ -503,8 +706,8 @@ function finishRoute(animate) {
     } else b.fade = 0;
   }
   radar.boxes = game.boxes.map((b) => ({ ...b, done: store.data.boxes.includes(b.order), born: animate ? now + 3400 : -1e9 }));
-  if (blk.walk?.length) radar.walk = { pts: blk.walk, t0: animate ? now + 3600 : -1e9, dur: 5000 };
-  const pts = (blk.walk?.length ? blk.walk : game.boxes.map((b) => [b.lat, b.lon]));
+  const pts = tracePts();
+  radar.walk = { pts, t0: animate ? now + 3600 : -1e9, dur: 5000 };
   const fly = () => map.flyToBounds(L.latLngBounds(pts), { ...pad(), duration: animate && !reduced ? 2.5 : 0 });
   // fly again once the walk panel is open, so the route fits the map space left (phones)
   if (animate) { fly(); setTimeout(() => { beep("found"); renderWalk(); fly(); }, 3600); }
@@ -512,6 +715,8 @@ function finishRoute(animate) {
 }
 
 function nextBox() {
+  // a walk opened with the key starts at the home
+  if (store.data.home === false) { const h = blocks[last()]; return { home: true, order: 0, lat: h.lat, lon: h.lon }; }
   return [...game.boxes].sort((a, b) => a.order - b.order).find((b) => !store.data.boxes.includes(b.order));
 }
 
@@ -527,7 +732,8 @@ function renderWalk() {
     el("p", { id: "compass-text" }));
   const gpsBtn = el("button", { class: "btn btn--ghost", onclick: toggleGps, "aria-pressed": String(!!gpsWatch) },
     gpsWatch ? "Ne plus me localiser" : "Me localiser");
-  const foundBtn = el("button", { class: "btn", onclick: () => {
+  const foundBtn = nb.home ? el("button", { class: "btn", onclick: arriveHome }, "Je suis à la maison ✓")
+    : el("button", { class: "btn", onclick: () => {
     store.data.boxes.push(nb.order); store.save();
     const rb = radar.boxes.find((b) => b.order === nb.order); if (rb) rb.done = true;
     beep("found"); vibrate([80, 60, 160]); say(`Boîte ${nb.order} trouvée.`);
@@ -537,9 +743,10 @@ function renderWalk() {
     el("li", { class: store.data.boxes.includes(b.order) ? "done" : "" }, el("span", { class: "num" }, String(b.order)),
       el("span", { class: "lab" }, store.data.boxes.includes(b.order) ? "trouvée" : b.order === nb.order ? "prochaine" : "à venir"))));
   setSheet("Balade", [
-    el("div", { class: "next" }, el("h2", {}, `Boîte n°${nb.order}`), dline),
+    el("div", { class: "next" }, el("h2", {}, nb.home ? "Départ : la maison" : `Boîte n°${nb.order}`), dline),
     compass,
-    nb.hint ? el("p", {}, `Indice : ${nb.hint}`) : null,
+    nb.home ? el("p", {}, "La trace part de la maison : rejoins-la pour commencer.")
+      : nb.hint ? el("p", {}, `Indice : ${nb.hint}`) : null,
     el("div", { class: "row" }, gpsBtn, foundBtn),
     list,
     el("p", { id: "gps-msg", role: "status" }, gpsWatch ? "" : "Active « Me localiser » pour voir la distance et la direction."),
@@ -567,6 +774,7 @@ function updateGuide() {
   if (!nb || !lastFix) return;
   const d = dist(lastFix, [nb.lat, nb.lon]);
   const b = bearing(lastFix, [nb.lat, nb.lon]);
+  if (nb.home && d < 40) return arriveHome();
   if ($("next-dist")) $("next-dist").textContent = fmtDist(d);
   const box = $("compass");
   if (!box) return;
@@ -584,6 +792,13 @@ function updateGuide() {
     beep("cross"); vibrate([100, 60, 100, 60, 200]);
     say(`Tu es à moins de 25 mètres de la boîte ${nb.order}.`);
   }
+}
+
+function arriveHome() {
+  store.data.home = true; store.save();
+  beep("found"); vibrate([80, 60, 160]);
+  say("Départ validé. Cap sur la boîte 1.");
+  renderWalk();
 }
 
 function onOrientation(e) {
@@ -636,15 +851,19 @@ function toggleGps() {
     lastFix = [p.coords.latitude, p.coords.longitude];
     lastAcc = p.coords.accuracy;
     radar.me = { lat: lastFix[0], lon: lastFix[1], acc: p.coords.accuracy };
+    if ($("gps-msg")?.textContent.startsWith("Position introuvable")) $("gps-msg").textContent = "";
     if (first) { first = false; map.flyTo(lastFix, Math.max(map.getZoom(), 16), { duration: reduced ? 0 : 1 }); }
     updateGuide();
   }, (err) => {
     const m = $("gps-msg");
     if (m) m.textContent = err.code === 1
       ? "Position refusée. Autorise la localisation pour ce site dans les réglages du navigateur."
-      : "Position introuvable pour l'instant. Réessaie à découvert.";
+      : "Position introuvable pour l'instant : le radar continue de chercher (mieux à découvert).";
+    // a weak signal under the trees is temporary: keep listening; only a refusal stops it
+    if (err.code !== 1) return;
     navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null;
     stopCompass(); keepAwake(false);
+    renderWalk();
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   renderWalk();
 }
@@ -739,6 +958,7 @@ function setupInstall() {
   $("install-sec").hidden = false;
   $("install-btn").hidden = !installEvt;
   $("install-how").textContent = installEvt ? ""
+    : IOS && PHONE ? "Dans Safari : bouton Partager (carré avec une flèche), puis « Sur l'écran d'accueil ». Fais-le avant d'entrer ta clé : l'app installée ne voit pas ce qui a été fait dans Safari."
     : IOS ? "Dans Safari : bouton Partager (carré avec une flèche), puis « Sur l'écran d'accueil ». L'app installée ne reprend pas ta progression : recopie d'abord ton code de reprise ci-dessous, puis colle-le dans l'app."
     : "Dans le menu du navigateur (⋮) : « Ajouter à l'écran d'accueil » ou « Installer l'application ».";
 }
@@ -747,6 +967,7 @@ function openMenu() {
   setupInstall();
   $("sound-btn").textContent = sound.on ? "Son : activé" : "Son : coupé";
   $("sound-btn").setAttribute("aria-pressed", String(sound.on));
+  $("resume-sec").hidden = PHONE; // the phone moves on with the trace key only
   $("resume-out").textContent = encodeResume(store.data);
   $("resume-msg").textContent = "";
   $("menu").showModal();
@@ -795,6 +1016,11 @@ function wireMenu() {
     $("reset-btn").onclick = () => { store.reset(); location.reload(); };
   }
   $("sheet-handle").onclick = () => setMin(!$("sheet").classList.contains("is-min"));
+  $("key-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText($("key-out").dataset.key); $("key-msg").textContent = "Clé copiée."; }
+    catch { $("key-msg").textContent = "Copie impossible : recopie la clé à la main."; }
+  };
+  $("key-close").onclick = () => { showScreen("key", false); renderSignals(); };
   $("final-map").onclick = () => {
     showScreen("final", false);
     setSheet("Balade", [el("p", {}, "Toutes les boîtes sont trouvées."),
@@ -816,7 +1042,7 @@ async function boot() {
     await new Promise((r) => setTimeout(r, 380));
   }
   $("boot-go").hidden = false;
-  $("boot-code").hidden = false;
+  $("boot-code").hidden = PHONE;
   showScreen("boot", true); // focus the button now that it is visible
   const withCode = await new Promise((r) => { $("boot-go").onclick = () => r(false); $("boot-code").onclick = () => r(true); });
   unlockAudio(); beep("ping");
@@ -838,7 +1064,8 @@ async function main() {
     $("hud-status").textContent = "Données introuvables";
     return;
   }
-  store = new Store(TEST ? `radar.${TEST_FILE}.v1` : "radar.v1", game.days.length);
+  // a forced phone view keeps its own progress, so the owner can test both sides in one browser
+  store = new Store(TEST ? `radar.${TEST_FILE}${DEVICE === "phone" ? ".phone" : ""}.v1` : "radar.v1", game.days.length);
   sound.on = store.data.sound !== false;
   if (TEST) $("hud-test").hidden = false;
   if (store.data.palette) setPalette(store.data.palette);
@@ -860,7 +1087,20 @@ async function main() {
 
   await boot();
 
-  // restore progress: decrypt every day already unlocked
+  await restore();
+  if (game.boxes && store.data.found[last()]) {
+    if (store.data.route) finishRoute(false);
+    else if (!PHONE && store.data.d7 >= 1) { replay(false); if (store.data.d7 >= 2) drawTrace(false); }
+  }
+  renderList();
+  if (store.data.route || PHONE) return;
+  const doneK = store.data.found.lastIndexOf(true);
+  if (store.data.d7 >= 1) requestAnimationFrame(() => overview(false));
+  else if (doneK >= 0) focusDay(doneK);
+}
+
+/** Decrypt every day already unlocked and put its circle back on the map. */
+async function restore() {
   for (let k = 0; k < game.days.length; k++) {
     if (!store.data.radii[k]) break;
     const blk = await decryptDay(game.days[k], dayPassword(k, store.data.radii, game.days.length), game.kdf);
@@ -869,13 +1109,7 @@ async function main() {
     if (store.data.found[k]) addDayToRadar(k, false);
   }
   const fin = blocks[last()];
-  if (fin && store.data.found[last()]) {
-    game.boxes = fin.boxes;
-    if (store.data.route) finishRoute(false);
-  }
-  renderList();
-  const doneK = store.data.found.lastIndexOf(true);
-  if (!store.data.route && doneK >= 0) focusDay(doneK);
+  if (fin && store.data.found[last()]) game.boxes = fin.boxes;
 }
 
 main();
