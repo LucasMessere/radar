@@ -7,6 +7,7 @@ import { radiusText } from "../radius.js";
 
 export const MAX_COLS = 9, MAX_ROWS = 12;      // fits A4 portrait with 20 mm squares
 const COUNT_CAP = 20000;
+const RISE_TRIES = 6;   // extra tries for a day that comes out easier than the day before
 // J, minus, countdown, pin, the distance in 5 squares, km (one square): 10 visible squares
 export const DEFAULT_FORMAT = "J-{n}@{r}k";
 // decoys: at least this many of each special square in the whole grid (the message holds one)
@@ -237,8 +238,10 @@ export function generateDay(o) {
   if (level === "easier") best = top[0];
   else if (level === "harder") best = top.at(-1);
   else {
-    const rising = top.filter((d) => d.difficulty >= minDifficulty);
-    const pick = rising.length ? rising : top;
+    // harder than yesterday comes first, even if it needs a less nice rule type
+    const rising = top.filter((d) => d.difficulty > minDifficulty);
+    const risingAny = found.filter((d) => d.difficulty > minDifficulty).sort((a, b) => a.difficulty - b.difficulty);
+    const pick = rising.length ? rising : risingAny.length ? risingAny : top;
     best = pick[Math.floor((pick.length - 1) / 2)];
   }
   log(`${dayId}: ${found.length} valid grid(s), kept ${best.grid.rows}x${best.grid.cols}, ${best.solutionsBefore} solutions before the rule, difficulty ${best.difficulty}`);
@@ -256,9 +259,18 @@ export function generateAll(days, rng, { style = "mixed", allowFlip = false, for
     let prev = [], md = 0, dims = [3, 3];
     try {
       for (const d of days) {
-        const r = generateDay({ dayId: d.id, pieces: d.pieces, message: d.message, pattern: d.pattern, prev, rng,
+        const level = d.level || "normal";
+        const one = (lv = level) => generateDay({ dayId: d.id, pieces: d.pieces, message: d.message, pattern: d.pattern, prev, rng,
           style: d.style || style, allowFlip, imposed: d.constraints || d.constraint || null, formatRule, minDifficulty: md,
-          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: d.level || "normal", cols, log });
+          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: lv, cols, log });
+        // difficulty must rise day after day: a day easier than yesterday is made again (a few tries),
+        // keeping the first one that is harder, else the hardest found (the owner sees a warning)
+        let r = one();
+        for (let t = 0; t < RISE_TRIES && level !== "easier" && out.length && r.difficulty <= md; t++) {
+          log(`${d.id}: difficulty ${r.difficulty} is not above yesterday's ${md}, trying again`);
+          const again = one("harder");
+          if (again.difficulty > r.difficulty) r = again;
+        }
         out.push(r);
         prev = r.allConstraints; md = r.difficulty; dims = [r.grid.rows, r.grid.cols];
       }

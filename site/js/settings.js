@@ -496,6 +496,7 @@ function renderPuzzles(focusK) {
     $("grid-holder").textContent = `Holder: every grid is ${gd[0].cols} squares wide (${gd[0].cols * CELL_MM} mm). ` +
       `Tallest grid: ${tall.rows} rows (${tall.rows * CELL_MM} mm), on ${code(tall)}. Rows by day: ${gd.map((d) => `${code(d)} ${d.rows}`).join(", ")}. Squares are ${CELL_MM} mm.`;
   } else $("grid-holder").textContent = "";
+  renderDifficulty();
   const p = getPlan();
   const stale = !!(state.grids && p && !p.fatal && state.grids.key !== configKey(p));
   const byId = Object.fromEntries((state.grids?.days || []).map((d) => [d.id, d]));
@@ -591,6 +592,7 @@ function card(d, k, stale) {
   const play = el("button", { class: "btn btn--small", type: "button", onclick: () => openPlay(d, k, PIECE_LIB, (secs) => {
     if (!state.play_times[d.id] || secs < state.play_times[d.id]) { state.play_times[d.id] = secs; save(); }
     timeOut.textContent = `Your best time: ${fmtSecs(state.play_times[d.id])}`;
+    renderDifficulty();
   }) }, "Play this puzzle");
   const timeOut = el("span", { class: "card__time", role: "status" }, time ? `Your best time: ${fmtSecs(time)}` : "");
   return el("article", { class: `card${stale ? " is-stale" : ""}` },
@@ -604,6 +606,35 @@ function card(d, k, stale) {
       el("details", {}, el("summary", {}, "Answer (the visible squares)"), el("p", { class: "card__msg" }, msg)),
       d.alternatives_fr?.length ? el("details", {}, el("summary", {}, "Other rules that would also work"), el("ul", {}, d.alternatives_fr.slice(0, 6).map((r) => el("li", {}, r)))) : null));
 }
+/** Difficulty by day: the generator's score and the owner's own times, with every dip flagged. */
+function renderDifficulty() {
+  const gd = state.grids?.days || [];
+  if (!gd.length) { $("difficulty").replaceChildren(); return; }
+  const times = state.play_times || {};
+  const code = (d) => `J-${d.n ?? 6 - ALL_IDS.indexOf(d.id)}`;
+  const dips = [];
+  const rows = gd.map((d, k) => {
+    const prev = gd[k - 1], t = times[d.id], pt = prev && times[prev.id];
+    const scoreDip = prev && d.difficulty <= prev.difficulty;
+    const timeDip = prev && t && pt && t < pt;
+    const samePieces = prev && (d.pieces?.length ?? 0) <= (prev.pieces?.length ?? 0);
+    if (scoreDip) dips.push(`${code(d)} scores easier than ${code(prev)}${samePieces ? ` (it has no new piece: give it one more)` : ""}`);
+    if (timeDip) dips.push(`you solved ${code(d)} faster than ${code(prev)}`);
+    return el("tr", {},
+      el("td", {}, code(d)), el("td", { class: "num" }, String(d.pieces?.length ?? d.solution.pieces.length)),
+      el("td", { class: "num" }, String(d.rows)),
+      el("td", { class: `num${scoreDip ? " is-dip" : ""}` }, `${d.difficulty}${scoreDip ? " ▼" : ""}`),
+      el("td", { class: `num${timeDip ? " is-dip" : ""}` }, t ? `${fmtSecs(t)}${timeDip ? " ▼" : ""}` : "not played"));
+  });
+  $("difficulty").replaceChildren(
+    el("h3", {}, "Difficulty by day"),
+    el("table", { class: "radii diff" },
+      el("tr", {}, ["Day", "Pieces", "Rows", "Score", "Your time"].map((h) => el("th", {}, h))), rows),
+    el("p", { class: dips.length ? "msgs msgs--bad" : "hint", role: "status" }, dips.length
+      ? `Not rising everywhere: ${dips.join("; ")}. Give that day one more piece or set its difficulty to “Harder”, or press “Other puzzles”, then play it again. (Each day's rules pile up, and more rules make a grid easier, so a new piece is what keeps it rising.)`
+      : "Rising every day. The score counts how much searching a computer needs; your own time with “Play this puzzle” is the real test."));
+}
+
 const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 // ---------------------------------------------------------------- 4. publish

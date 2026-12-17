@@ -198,3 +198,5 @@ input[type="checkbox"] { width: 24px; min-height: 24px; height: 24px; accent-col
 .play__piece[aria-pressed="true"] { outline: 3px solid var(--signal); outline-offset: 1px; }
 .play__piece:disabled { opacity: .3; cursor: default; }
 .play .row { justify-content: center; }
+.diff .is-dip { color: var(--signal); font-weight: bold; }
+.diff th:not(:first-child) { text-align: right; }
