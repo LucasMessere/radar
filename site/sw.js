@@ -3,7 +3,7 @@
 //   (so a new game file always wins when online);
 // - map tiles: saved as she views them, served from the saved copy next time (fast, works offline);
 // - place search and anything else: untouched (always live).
-const SHELL = "radar-shell-v1";
+const SHELL = "radar-shell-v2";
 const TILES = "radar-tiles-v1";
 const MAX_TILES = 3000;
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/theme.css", "css/app.css", "vendor/leaflet.css",
@@ -58,7 +58,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     // the owner's pages are never kept
-    if (/settings|\/puzzle\/|play\.js|game\.(test|rehearsal|preview)/.test(url.pathname)) return;
+    if (/settings|\/puzzle\/|play\.js/.test(url.pathname)) return;
     e.respondWith(networkFirst(req));
   } else if (TILE_HOSTS.includes(url.hostname)) {
     e.respondWith(tileFirst(req));
