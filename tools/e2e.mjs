@@ -101,9 +101,10 @@ await shot("final", 800);
 // reload: progress must come back
 await page.reload();
 await page.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
-const resumed = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `radar.${NAME}.v1`);
+// E2E_HER_COPY=1: the folder built by make_netlify.py (test modes off, progress saved as "radar.v1")
+const KEY = process.env.E2E_HER_COPY ? "radar.v1" : `radar.${NAME}.v1`;
+const resumed = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
 // resume code: carry the progress to a fresh browser (empty storage) with the code only
-const KEY = `radar.${NAME}.v1`;
 const resumeCode = await page.evaluate((key) => import("./js/state.js")
   .then((m) => m.encodeResume(JSON.parse(localStorage.getItem(key)))), KEY);
 const ctx2 = await browser.newContext({ viewport: { width: vw, height: vh } });

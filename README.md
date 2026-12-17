@@ -54,6 +54,21 @@ then open http://127.0.0.1:8765/?test=1 (the Menu shows the test answers).
    For your own full test before the 7th: `build-site --no-date-lock`, test, then run
    `build-site` again (days then open only on their date).
 
+## Her own website (separate from this test site)
+
+This GitHub site is the workshop: set up and test the game on the settings page here.
+Her copy goes on a separate website that holds only what she needs.
+
+1. Settings page: finish every step (all 7 puzzles up to date), then press **Export game**.
+   The message must say "ready to put online". Keep that file private: it contains every answer.
+2. `.venv\Scripts\python tools\make_netlify.py <the exported file>` builds `output\netlify\`:
+   the game page and the encrypted game only. No settings page, no puzzle generator, no test
+   games, test modes (`?test=...`) switched off, hidden door to the settings page switched off.
+   It refuses a test game or a game without the date lock, and it stops if any place name
+   or accepted word is readable in the folder.
+3. Drag the `output\netlify` folder onto Netlify (your site > Deploys > drag and drop).
+4. Check: `node tools\netlify-check.mjs <address of her site>`.
+
 ## Checks
 
 `.venv\Scripts\python -m pytest -q` runs the automatic tests (solver, geometry, encryption).

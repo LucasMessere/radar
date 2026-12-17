@@ -737,10 +737,16 @@ function start() {
     try { download("game.enc.json", await realGame()); $("publish-msg").textContent = "Game file downloaded (encrypted, safe to publish)."; }
     catch (e) { $("publish-msg").textContent = e.message; }
   };
-  $("export-btn").onclick = () => {
+  $("export-btn").onclick = async () => {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-");
-    download(`radar-game-${stamp}.json`, { ...state, github: { repo: state.github.repo, token: "" }, exported_at: Date.now() });
-    $("io-msg").textContent = "Game exported (places, words, pieces, rules and puzzles). Keep the file private: it contains every answer.";
+    // When the game is complete, the export also carries the encrypted game file, ready to put online.
+    let gameFile = null, why = "";
+    try { gameFile = await realGame(); } catch (err) { why = err.message || "the game is not complete"; }
+    const { game_file: _old, ...rest } = state;
+    download(`radar-game-${stamp}.json`, { ...rest, github: { repo: state.github.repo, token: "" }, game_file: gameFile, exported_at: Date.now() });
+    $("io-msg").textContent = gameFile
+      ? "Game exported, ready to put online (places, words, pieces, rules, puzzles and the encrypted game). Keep the file private: it contains every answer."
+      : `Game exported (places, words, pieces, rules and puzzles), but not ready to put online yet: ${why}`;
   };
   $("import-file").onchange = async (e) => {
     const f = e.target.files[0];
@@ -748,7 +754,8 @@ function start() {
     try {
       const data = JSON.parse(await f.text());
       if (!data.home || !Array.isArray(data.days)) throw new Error();
-      state = { ...defaults(), ...data, github: { ...state.github, repo: data.github?.repo || state.github.repo } };
+      const { game_file: _g, exported_at: _t, ...kept } = data;
+      state = { ...defaults(), ...kept, github: { ...state.github, repo: kept.github?.repo || state.github.repo } };
       save(); renderPlaces(); drawPlacesMap(true);
       $("io-msg").textContent = `Game imported${data.grids ? " with its puzzles" : ""}.`;
       show(document.querySelector(".step[aria-current]")?.dataset.tab || "places");

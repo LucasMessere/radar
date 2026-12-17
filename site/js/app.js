@@ -11,7 +11,10 @@ import { dist, fmtDist } from "./geo.js";
 import { matchesWords } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
-const TEST_NAME = new URLSearchParams(location.search).get("test");
+// OWNER_TOOLS: test modes (?test=...) and the hidden door to the settings page.
+// tools/make_netlify.py sets it to false in the copy made for her own website.
+const OWNER_TOOLS = true;
+const TEST_NAME = OWNER_TOOLS ? new URLSearchParams(location.search).get("test") : null;
 const TEST = TEST_NAME !== null;
 // ?test=rehearsal loads the private test game (built with --rehearsal, never published);
 // ?test=preview loads the game the owner just built on the settings page (kept on his device only)
@@ -593,7 +596,7 @@ async function boot() {
 }
 
 async function main() {
-  wireSecret();
+  if (OWNER_TOOLS) wireSecret();
   try {
     if (TEST_FILE === "preview") game = JSON.parse(localStorage.getItem(PREVIEW_KEY));
     else game = await (await fetch(DATA_URL, { cache: "no-cache" })).json();
