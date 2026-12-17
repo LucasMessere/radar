@@ -162,14 +162,14 @@ await p3.waitForSelector("text=CLÉ INVALIDE");
 await pshot("phone-bad-key", 400);
 await p3.fill("#trace-in", key.toLowerCase());
 await p3.click("text=Charger");
-await p3.waitForSelector("text=Départ : la maison", { timeout: 30000 });
+await p3.waitForSelector("text=Destination 0", { timeout: 30000 });
 await pshot("phone-walk-home", 3000);
-await p3.click("text=Me localiser");
+await p3.click("text=Activer le GPS");
 await p3.waitForTimeout(1500);
 await ctx3.setGeolocation({ latitude: home.lat, longitude: home.lon });   // she reaches the house
-await p3.waitForSelector("text=Boîte n°1", { timeout: 15000 });
+await p3.waitForSelector("text=Destination 1", { timeout: 15000 });
 await pshot("phone-walk-box1", 2000);
-for (let b = 0; b < plan.boxes.length; b++) await p3.click("text=trouvée ✓");
+for (let b = 0; b < plan.boxes.length; b++) await p3.click("text=Destination atteinte ✓");
 // the end plays once: log, heart, typed message, then the button appears
 await p3.waitForSelector("#final-map", { state: "visible", timeout: 60000 });
 await pshot("final", 1800);

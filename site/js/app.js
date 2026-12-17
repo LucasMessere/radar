@@ -157,12 +157,12 @@ function hud() {
   if (store.data.route) {
     const n = game.boxes?.length || 0;
     const done = store.data.boxes.length;
-    s.textContent = store.data.home === false ? "Balade : départ de la maison"
-      : done >= n ? "Toutes les boîtes trouvées" : `Balade : boîte ${done + 1}/${n}`;
+    s.textContent = store.data.home === false ? "Guidage : destination 0"
+      : done >= n ? "Toutes les destinations atteintes" : `Guidage : destination ${done + 1}/${n}`;
     return;
   }
   const k = game.days.findIndex((_, i) => status(i) !== "done");
-  if (k < 0) { s.textContent = ["Cercle maison reçu", "Signaux confirmés", "Tracé trouvé", "Clé de liaison prête"][store.data.d7 || 0]; return; }
+  if (k < 0) { s.textContent = ["Cercle J-0 reçu", "Signaux confirmés", "Tracé établi", "Clé de liaison générée"][store.data.d7 || 0]; return; }
   const st = status(k);
   s.replaceChildren();
   if (st === "active") s.append(el("span", { class: "dot", "aria-hidden": "true" }), `${code(k)} reçue`);
@@ -416,7 +416,7 @@ function renderD7() {
   hud();
   if ((store.data.d7 || 0) >= 1) return renderSignals();
   setSheet("Signal J-0", [
-    el("p", {}, `Le cercle maison est en place. ${radar.blobs.length} croisements à vérifier.`),
+    el("p", {}, `Cercle J-0 verrouillé. ${radar.blobs.length} intersections en attente d'analyse.`),
     el("button", { class: "btn btn--big", onclick: () => { unlockAudio(); computeIntersections(); } }, "Calculer les intersections")]);
   requestAnimationFrame(() => map.flyToBounds(circleBounds(blocks[last()]), { ...pad(true), duration: reduced ? 0 : 0.8 }));
 }
@@ -452,9 +452,9 @@ async function computeIntersections() {
   const blobs = [...radar.blobs].sort((a, b) => a.id - b.id);
   const lines = [
     { t: `> ${radar.circles.length} cercles chargés, ${blobs.length} intersections` },
-    { t: "> superposition du cercle maison" },
+    { t: "> superposition du cercle J-0" },
     ...blobs.map((b, i) => real.has(b.id)
-      ? { t: `> intersection ${i + 1} : sur le cercle maison  CONFIRMÉE`, hot: true }
+      ? { t: `> intersection ${i + 1} : alignée sur J-0  CONFIRMÉE`, hot: true }
       : { t: `> intersection ${i + 1} : fausse piste` }),
     { t: `> ${real.size} signaux confirmés`, hot: true },
   ];
@@ -501,7 +501,7 @@ function replay(animate) {
   setTimeout(() => map.flyToBounds(circleBounds(blocks[last()]), { ...pad(true), duration: reduced ? 0 : 1.2 }), 800 + (circles.length - 1) * step);
   setTimeout(() => beep("found"), homeAt - now + 1500);
   setTimeout(() => {
-    say(`${game.boxes.length} signaux confirmés sur le cercle maison. Touche un point rouge pour l'analyser.`);
+    say(`${game.boxes.length} signaux confirmés sur le cercle J-0. Sélectionne un signal pour l'analyser.`);
     renderSignals();
     overview();
   }, homeAt - now + 4600);
@@ -529,12 +529,12 @@ function renderSignals() {
       ? el("button", { class: "btn btn--big", onclick: () => { unlockAudio(); showKey(true); } }, "Suivre la trace")
       : el("button", { class: "btn btn--big btn--ghost", onclick: () => showKey(false) }, "Revoir la clé");
   setSheet("Signal J-0", [
-    el("p", {}, st === 1 ? `${n} signaux confirmés sur le cercle maison. Touche un point rouge pour l'analyser.`
-      : `Tracé trouvé : ${traceKm()} km, de la maison à la maison, par les ${n} signaux.`),
+    el("p", {}, st === 1 ? `${n} signaux confirmés sur le cercle J-0. Sélectionne un signal pour l'analyser.`
+      : `Tracé établi : ${traceKm()} km, en boucle, par les ${n} signaux.`),
     list,
     el("div", { class: "row" }, el("button", { class: "btn btn--ghost btn--small", onclick: () => overview() }, "Vue d'ensemble")),
     el("div", { class: "d7-action" }, action),
-    st === 3 ? el("p", { class: "hint" }, "Sur ton téléphone : ouvre le radar, touche « Utiliser une trace » et entre la clé.") : null,
+    st === 3 ? el("p", { class: "hint" }, "Clé transmise au terminal mobile via « Utiliser une trace ».") : null,
   ]);
 }
 
@@ -642,9 +642,8 @@ function renderPhone() {
   const d = game.days[k];
   setSheet("Liaison mobile", [
     k < 0 ? null : el("div", { class: "countdown" },
-      el("p", {}, `Prochain pli scellé : ${code(k)}, le ${fmtDate(d.date)} ${hourText()}`),
-      el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtHours(d.date)),
-      el("p", { class: "hint" }, "Contenu : une grille codée, le cliché d'un lieu, peut-être une nouvelle consigne.")),
+      el("p", {}, "Prochaine enveloppe scellée dans :"),
+      el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtHours(d.date))),
     el("button", { class: "btn btn--big", disabled: k >= 0, onclick: renderKeyForm }, "Utiliser une trace"),
   ]);
   setMin(false);
@@ -655,18 +654,18 @@ function renderKeyForm() {
   hud();
   unlockAudio();
   const input = el("input", { id: "trace-in", autocomplete: "off", autocapitalize: "characters", spellcheck: "false",
-                              placeholder: "XXXX-XXXX-…", enterkeyhint: "go", "aria-describedby": "trace-msg trace-help" });
+                              placeholder: "XXXX-XXXX-…", enterkeyhint: "go", "aria-describedby": "trace-msg" });
   const msg = el("div", { role: "status", id: "trace-msg" });
-  const bad = (title, text) => {
-    msg.replaceChildren(el("div", { class: "sys sys--bad" }, el("div", { class: "sys__title" }, title), el("p", {}, text)));
+  const bad = () => {
+    msg.replaceChildren(el("div", { class: "sys sys--bad" }, el("div", { class: "sys__title" }, "CLÉ INVALIDE")));
     beep("bad"); vibrate([30, 40, 30]);
   };
   const form = el("form", { onsubmit: async (e) => {
     e.preventDefault();
     const radii = decodeTrace(input.value, game.days.length);
-    if (!radii) return bad("CLÉ INVALIDE", "Vérifie chaque caractère.");
+    if (!radii) return bad();
     const blk = await decryptDay(game.days[last()], dayPassword(last(), radii, game.days.length), game.kdf);
-    if (!blk) return bad("CLÉ REFUSÉE", "Cette trace ne correspond à aucun signal.");
+    if (!blk) return bad();
     loadTrace(radii);
   } },
     el("label", { class: "lbl", for: "trace-in" }, "Clé de liaison"),
@@ -675,7 +674,6 @@ function renderKeyForm() {
   setSheet("Utiliser une trace", [
     el("button", { class: "btn btn--ghost btn--small", type: "button", onclick: renderPhone }, "‹ Retour"),
     form,
-    el("p", { class: "hint", id: "trace-help" }, "Puissance de calcul insuffisante sur cet appareil : munissez-vous d'une tablette."),
   ]);
   input.focus();
 }
@@ -733,25 +731,26 @@ function renderWalk() {
       el("img", { class: "compass__arrow", id: "compass-arrow", src: ARROW_SVG, alt: "" })),
     el("p", { id: "compass-text" }));
   const gpsBtn = el("button", { class: "btn btn--ghost", onclick: toggleGps, "aria-pressed": String(!!gpsWatch) },
-    gpsWatch ? "Ne plus me localiser" : "Me localiser");
-  const foundBtn = nb.home ? el("button", { class: "btn", onclick: arriveHome }, "Je suis à la maison ✓")
+    gpsWatch ? "Couper le GPS" : "Activer le GPS");
+  const foundBtn = nb.home ? el("button", { class: "btn", onclick: arriveHome }, "Destination atteinte ✓")
     : el("button", { class: "btn", onclick: () => {
     store.data.boxes.push(nb.order); store.save();
     const rb = radar.boxes.find((b) => b.order === nb.order); if (rb) rb.done = true;
-    beep("found"); vibrate([80, 60, 160]); say(`Boîte ${nb.order} trouvée.`);
+    beep("found"); vibrate([80, 60, 160]); say(`Destination ${nb.order} atteinte.`);
     renderWalk();
-  } }, `Boîte n°${nb.order} trouvée ✓`);
+  } }, "Destination atteinte ✓");
   const list = el("ul", { class: "boxes" }, [...game.boxes].sort((a, b) => a.order - b.order).map((b) =>
     el("li", { class: store.data.boxes.includes(b.order) ? "done" : "" }, el("span", { class: "num" }, String(b.order)),
-      el("span", { class: "lab" }, store.data.boxes.includes(b.order) ? "trouvée" : b.order === nb.order ? "prochaine" : "à venir"))));
-  setSheet("Balade", [
-    el("div", { class: "next" }, el("h2", {}, nb.home ? "Départ : la maison" : `Boîte n°${nb.order}`), dline),
+      el("span", { class: "lab" }, store.data.boxes.includes(b.order) ? "atteinte" : b.order === nb.order ? "en cours" : "verrouillée"))));
+  setSheet("Guidage", [
+    el("div", { class: "next" }, el("h2", {}, `Destination ${nb.order}`), dline),
+    el("p", { class: "dest-coords" }, `${dms(nb.lat, "N", "S")}  ${dms(nb.lon, "E", "O")}`),
     compass,
-    nb.home ? el("p", {}, "La trace part de la maison : rejoins-la pour commencer.")
+    nb.home ? el("p", {}, "Origine de la trace. Rejoins ce point pour activer le guidage.")
       : nb.hint ? el("p", {}, `Indice : ${nb.hint}`) : null,
     el("div", { class: "row" }, gpsBtn, foundBtn),
     list,
-    el("p", { id: "gps-msg", role: "status" }, gpsWatch ? "" : "Active « Me localiser » pour voir la distance et la direction."),
+    el("p", { id: "gps-msg", role: "status" }, gpsWatch ? "" : "Active le GPS pour obtenir la distance et le cap."),
   ]);
   updateGuide();
 }
@@ -787,19 +786,19 @@ function updateGuide() {
   $("compass-n").style.transform = `rotate(${heading == null ? 0 : -heading}deg)`;
   const acc = lastAcc ? ` (précision ± ${Math.round(lastAcc)} m)` : "";
   $("compass-text").textContent = d < 25
-    ? `Tu es tout près : cherche autour de toi${acc}.`
+    ? `Destination à portée : fouille les environs${acc}.`
     : `Vers ${DIRS[Math.round(b / 45) % 8]}${heading == null ? ", nord en haut" : ""}${acc}.`;
   if (d < 25 && !nearAlerted.has(nb.order)) {
     nearAlerted.add(nb.order);
     beep("cross"); vibrate([100, 60, 100, 60, 200]);
-    say(`Tu es à moins de 25 mètres de la boîte ${nb.order}.`);
+    say(`Destination ${nb.order} à moins de 25 mètres.`);
   }
 }
 
 function arriveHome() {
   store.data.home = true; store.save();
   beep("found"); vibrate([80, 60, 160]);
-  say("Départ validé. Cap sur la boîte 1.");
+  say("Origine validée. Cap sur la destination 1.");
   renderWalk();
 }
 
@@ -897,12 +896,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let finalPlaying = false;
 async function showFinal() {
   if (finalPlaying) return; // already playing (the walk panel and a reload can both ask for it)
-  setSheet("Balade", el("p", {}, "Toutes les boîtes sont trouvées."), { min: true });
+  setSheet("Guidage", el("p", {}, "Toutes les destinations sont atteintes."), { min: true });
   const log = $("final-log"), heart = $("final-heart"), msg = $("final-msg"), h = $("final-h"), btn = $("final-map");
   const km = walkKm();
   const lines = [`> ${game.days.length} transmissions déchiffrées`,
-    `> ${game.boxes.length} boîtes sur ${game.boxes.length} récupérées`,
-    km ? `> balade : ${km} km` : null, "> fin de mission"].filter(Boolean);
+    `> ${game.boxes.length} destinations sur ${game.boxes.length} atteintes`,
+    km ? `> distance parcourue : ${km} km` : null, "> fin de mission"].filter(Boolean);
   const text = blocks[last()].final_message || "";
   // a paper gap only where two different pieces meet, so each piece reads as one solid shape
   const at = (r, c) => HEART[r]?.[c] ?? ".";
@@ -1025,7 +1024,7 @@ function wireMenu() {
   $("key-close").onclick = () => { showScreen("key", false); renderSignals(); };
   $("final-map").onclick = () => {
     showScreen("final", false);
-    setSheet("Balade", [el("p", {}, "Toutes les boîtes sont trouvées."),
+    setSheet("Guidage", [el("p", {}, "Toutes les destinations sont atteintes."),
       el("button", { class: "btn btn--ghost", onclick: showFinal }, "Revoir le message")]);
     $("sheet-handle").focus();
   };

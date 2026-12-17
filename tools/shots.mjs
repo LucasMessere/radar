@@ -32,8 +32,8 @@ await p.context().close();
 // walk with GPS near box 1
 const b1 = box.find((b) => (b.order ?? 1) === 1) || box[0];
 p = await open({ ...done, boxes: [] }, b1 ? { latitude: b1.lat - 0.0012, longitude: b1.lon + 0.0009 } : undefined);
-await p.waitForSelector("text=Me localiser", { timeout: 20000 });
-await p.click("text=Me localiser");
+await p.waitForSelector("text=Activer le GPS", { timeout: 20000 });
+await p.click("text=Activer le GPS");
 await p.waitForTimeout(4000);
 await p.screenshot({ path: `${out}/walk.png` });
 await p.context().close();

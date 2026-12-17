@@ -139,6 +139,7 @@ label.lbl { display: block; margin: 10px 0 4px; }
 .next { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .next .readout { font-size: 44px; white-space: nowrap; }
 .next h2 { margin: 0; }
+.dest-coords { margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
 .compass { display: flex; align-items: center; gap: 12px; margin: 6px 0; }
 .compass p { margin: 0; }
 .compass__dial { position: relative; flex: none; width: 64px; height: 64px; border: 2px solid var(--ink); border-radius: 50%;
