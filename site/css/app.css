@@ -111,11 +111,11 @@ label.lbl { display: block; margin: 10px 0 4px; }
 .tx .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx .is-active .state { color: var(--signal); animation: blink 1s steps(2) infinite; }
 
-/* countdown to the next transmission */
+/* countdown to the next sealed envelope (same size on phone and iPad: "486 h 29 min 21 s" fits one line) */
 .countdown { margin: 0 0 10px; padding: 8px 10px 10px; border: 2px solid var(--ink); }
 .countdown p { margin: 0; max-width: none; }
-.countdown__clock { font-size: 44px; line-height: 1; letter-spacing: .04em; font-variant-numeric: tabular-nums; margin-top: 4px; }
-@media (min-width: 768px) { .countdown__clock { font-size: 56px; } }
+.countdown__clock { font-size: 44px; line-height: 1; letter-spacing: .04em; font-variant-numeric: tabular-nums; margin-top: 4px; white-space: nowrap; }
+@media (max-width: 359px) { .countdown__clock { font-size: 36px; } }
 
 /* system messages */
 .sys { margin: 10px 0; padding: 8px 10px; border: 2px solid var(--ink); }

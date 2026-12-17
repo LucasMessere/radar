@@ -30,7 +30,6 @@ const WIDE = matchMedia("(min-width: 768px)"); // PC / iPad: side panel instead 
 // ?device=phone or ?device=tablet forces it (owner tests only).
 const DEVICE = OWNER_TOOLS ? new URLSearchParams(location.search).get("device") : null;
 const PHONE = DEVICE ? DEVICE === "phone" : Math.min(screen.width, screen.height) < 700;
-const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 let game, store, map, radar, tiles, detail, names;
 let blocks = [];
@@ -95,13 +94,8 @@ function openTime(iso) {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d, game.unlock_hour || 0).getTime();
 }
-const hourText = () => (game.unlock_hour ? `à ${game.unlock_hour} h` : "à minuit");
 const pad2 = (v) => String(v).padStart(2, "0");
 
-function fmtDate(iso) {
-  const [, m, d] = iso.split("-").map(Number);
-  return `${d} ${MONTHS[m - 1]}`;
-}
 
 const last = () => game.days.length - 1;
 
@@ -166,7 +160,7 @@ function hud() {
   const st = status(k);
   s.replaceChildren();
   if (st === "active") s.append(el("span", { class: "dot", "aria-hidden": "true" }), `${code(k)} reçue`);
-  else if (st === "date") s.textContent = `${code(k)} le ${fmtDate(game.days[k].date)}`;
+  else if (st === "date") s.textContent = `${code(k)} scellée`;
   else s.textContent = "En écoute";
 }
 
@@ -181,34 +175,25 @@ function renderList() {
     const glyph = { done: "■", active: "▶", date: "·", wait: "·" }[st];
     const what = st === "done" ? `${blk?.name ?? "reçue"} · ${store.data.radii[k]} km`
       : st === "active" ? (store.data.radii[k] ? `rayon ${store.data.radii[k]} km : lieu à trouver` : "en attente du rayon")
-      : st === "date" ? `s'ouvre le ${fmtDate(d.date)}`
-      : game.date_lock && Date.now() < openTime(d.date) ? `le ${fmtDate(d.date)}` : `après ${code(k - 1)}`;
+      : st === "date" || (game.date_lock && Date.now() < openTime(d.date)) ? "enveloppe scellée" : `après ${code(k - 1)}`;
     return el("li", { class: st === "active" ? "is-active" : "" },
       el("button", { disabled: st === "date" || st === "wait", onclick: () => (st === "done" ? focusDay(k) : renderDay(k)) },
         el("span", { class: "code" }, code(k)), el("span", { class: "state", "aria-hidden": "true" }, glyph),
         el("span", { class: "what" }, what),
         el("span", { class: "sr-only" }, { done: "terminée", active: "à faire", date: "pas encore ouverte", wait: "verrouillée" }[st])));
   });
-  const next = game.days.findIndex((_, i) => status(i) === "date");
-  const firstOpen = game.days.findIndex((_, i) => status(i) !== "done");
-  const cd = next >= 0 && next === firstOpen
+  // same clock as the phone: the next sealed envelope, never its date or contents
+  const next = game.date_lock ? game.days.findIndex((d) => Date.now() < openTime(d.date)) : -1;
+  const cd = next >= 0
     ? el("div", { class: "countdown" },
-        el("p", {}, `Prochaine transmission : ${code(next)}, le ${fmtDate(game.days[next].date)} ${hourText()}`),
-        el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtCountdown(game.days[next].date)))
+        el("p", {}, "Prochaine enveloppe scellée dans :"),
+        el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtHours(game.days[next].date)))
     : null;
   setSheet("Transmissions", [cd, el("ul", { class: "tx" }, items)]);
-  watchClock(next >= 0 && next === firstOpen ? game.days[next].date : null);
+  watchClock(next >= 0 ? game.days[next].date : null, undefined, fmtHours);
 }
 
-/** Time left until day `iso` opens, as "12 j 05:12:33" or "05:12:33". */
-function fmtCountdown(iso) {
-  let s = Math.max(0, Math.floor((openTime(iso) - Date.now()) / 1000));
-  const days = Math.floor(s / 86400); s %= 86400;
-  const hms = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map(pad2).join(":");
-  return days ? `${days} j ${hms}` : hms;
-}
-
-/** Same, in hours only (the phone): "143 h 12 min 05 s". */
+/** Time left until day `iso` opens, in hours: "143 h 12 min 05 s". */
 function fmtHours(iso) {
   const s = Math.max(0, Math.floor((openTime(iso) - Date.now()) / 1000));
   return `${Math.floor(s / 3600)} h ${pad2(Math.floor((s % 3600) / 60))} min ${pad2(s % 60)} s`;
@@ -217,7 +202,7 @@ function fmtHours(iso) {
 let clock = null;
 /** Ticks the countdown every second; when the moment comes, `onOpen` runs (by default the day opens). */
 function watchClock(iso, onOpen = () => { if (!store.data.route && !$("sheet-body").querySelector("form")) renderList(); else hud(); },
-                    fmt = fmtCountdown) {
+                    fmt = fmtHours) {
   clearInterval(clock); clock = null;
   if (!iso) return;
   clock = setInterval(() => {

@@ -2,7 +2,7 @@
 // Usage: node tools/netlify-check.mjs <baseUrl> [screenshot.png]
 // It checks: the page starts without errors, test modes are ignored (?test=1 shows no "Test" tag,
 // no answers in the menu), holding the "Radar" title does not open the settings page,
-// days are locked until their date (tablet), the phone shows only the countdown with a greyed
+// days are sealed until their date with the same hour clock as the phone and no date shown (tablet), the phone shows only the countdown with a greyed
 // "Utiliser une trace" button, and the settings page / test game are not in the folder.
 import { chromium } from "playwright-core";
 
@@ -18,7 +18,10 @@ await page.goto(base + "?test=1");
 await page.click("#boot-go", { timeout: 20000 });
 await page.waitForTimeout(1500);
 const testTag = await page.isVisible("#hud-test");
-const dayText = (await page.locator("body").innerText()).match(/s'ouvre le [^\n]+/g) || [];
+const dayText = (await page.locator(".tx").innerText()).match(/enveloppe scellée/g) || [];
+const tabletClock = await page.textContent("#countdown").catch(() => null);
+const tabletLocked = await page.locator(".tx button:disabled").count();
+const showsDate = /janv|\b20\d\d\b/i.test(await page.locator("#sheet").innerText());
 
 // hold the title 3.5 s: the owner's door must stay shut
 const box = await page.locator(".hud__name").boundingBox();
@@ -45,7 +48,7 @@ const phoneList = await phone.isVisible(".tx");
 if (shot) await phone.screenshot({ path: shot });
 await browser.close();
 
-const ok = !errors.length && !testTag && stayed && dayText.length >= 1 && phoneLocked && !phoneList && /\d+ h \d\d min/.test(phoneClock || "") &&
+const ok = !errors.length && !testTag && stayed && dayText.length >= 1 && tabletLocked >= 1 && !showsDate && /\d+ h \d\d min/.test(tabletClock || "") && phoneLocked && !phoneList && /\d+ h \d\d min/.test(phoneClock || "") &&
   missing.settings === 404 && missing.testGame === 404 && missing.generator === 404 && missing.game === 200;
-console.log(JSON.stringify({ ok, errors, testTag, stayedOnGame: stayed, lockedDays: dayText.length, firstLock: dayText[0], phoneClock, phoneLocked, files: missing }));
+console.log(JSON.stringify({ ok, errors, testTag, stayedOnGame: stayed, lockedDays: dayText.length, tabletLocked, tabletClock, showsDate, phoneClock, phoneLocked, files: missing }));
 process.exit(ok ? 0 : 1);
