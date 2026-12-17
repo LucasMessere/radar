@@ -32,7 +32,7 @@ def test_example_plan():
     assert not p["errors"]
     home = (p["home"]["lat"], p["home"]["lon"])
     R = p["home"]["radius_m"]
-    assert R % 100 == 0
+    assert R == round(R)  # home radius to the metre (5 squares: 2.003 km)
     for b in p["boxes"]:
         assert abs(geo.dist(home, (b["lat"], b["lon"])) - R) < 0.01   # all boxes on the home circle
     real = [c for c in p["crossings"] if c["box"]]

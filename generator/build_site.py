@@ -142,6 +142,7 @@ def build(plan: dict, target: Path, date_lock=True, test=False, seed=None, itera
         "digits": plan["digits"],
         "test": test,
         "days": out_days,
+        "unlock_hour": s.get("unlock_hour", 12),  # each envelope opens at this hour, local time
     }
     if test:
         # Fake example data only: show the answers so the owner can click through quickly.

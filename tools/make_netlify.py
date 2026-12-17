@@ -11,12 +11,12 @@ library and the encrypted game. Left out: the settings page, the puzzle generato
 games, the test modes (?test=...) and the hidden door to the settings page.
 Then drag the folder onto Netlify (Sites > your site > Deploys > "drag and drop").
 
-Rehearsal (the owner plays the REAL game before her, on their own devices):
+Rehearsal (the owner tests the REAL game before her, on their own devices):
     .venv\\Scripts\\python tools\\make_netlify.py <exported-game.json> --rehearsal [--start 20:00] [--every 20m]
 
-Same folder, same game, but the envelopes open on a quick schedule instead of 7-13 January:
-the first at --start (default: in 10 minutes; "HH:MM" today or "YYYY-MM-DD HH:MM"), then one every
---every (default 20m; also e.g. 5m, 1h, 1d). Its progress is kept apart from the real game, so
+Same folder, same game, but the envelopes are not locked until 7-13 January: by default every
+envelope is open at once. Or a quick schedule: the first at --start ("HH:MM" today or
+"YYYY-MM-DD HH:MM"; default now), then one every --every (e.g. 5m, 20m, 1h, 1d; default 0 = all open). Its progress is kept apart from the real game, so
 playing it on her devices leaves nothing behind. Put it on a SEPARATE Netlify site (another
 xxx.netlify.app address), never on her real address. Output: output/netlify-rehearsal.
 """
@@ -107,8 +107,7 @@ def secrets_from(export: dict | None) -> list[str]:
 def parse_start(text: str | None) -> datetime:
     now = datetime.now().replace(second=0, microsecond=0)
     if not text:
-        t = now + timedelta(minutes=10)
-        return t + timedelta(minutes=-t.minute % 5)  # round up to the next 5 minutes
+        return now - timedelta(minutes=1)  # already open
     for fmt in ("%Y-%m-%d %H:%M", "%H:%M"):
         try:
             t = datetime.strptime(text, fmt)
@@ -119,8 +118,10 @@ def parse_start(text: str | None) -> datetime:
 
 
 def parse_every(text: str) -> timedelta:
+    if text.strip() == "0":
+        return timedelta(0)
     m = re.fullmatch(r"(\d+)\s*([mhd])", text.strip().lower())
-    if not m or int(m.group(1)) == 0:
+    if not m:
         fail(f"--every '{text}': write it like 5m, 20m, 1h or 1d.")
     return timedelta(**{{"m": "minutes", "h": "hours", "d": "days"}[m.group(2)]: int(m.group(1))})
 
@@ -141,8 +142,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, help="output folder (default output/netlify, or output/netlify-rehearsal)")
     ap.add_argument("--allow-test", action="store_true", help="(for tests only) accept a test game")
     ap.add_argument("--rehearsal", action="store_true", help="quick schedule for the owner's dress rehearsal")
-    ap.add_argument("--start", help="rehearsal: first envelope, HH:MM or YYYY-MM-DD HH:MM (default: in 10 minutes)")
-    ap.add_argument("--every", default="20m", help="rehearsal: time between envelopes (default 20m)")
+    ap.add_argument("--start", help="rehearsal: first envelope, HH:MM or YYYY-MM-DD HH:MM (default: now)")
+    ap.add_argument("--every", default="0", help="rehearsal: time between envelopes, e.g. 20m (default 0: all open)")
     a = ap.parse_args()
 
     game, export = load_game(a.game)

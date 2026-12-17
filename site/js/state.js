@@ -34,7 +34,7 @@ function checksum(bytes) {
 }
 
 export function encodeResume(d) {
-  const bytes = [2]; // 2: radii as in radius.js
+  const bytes = [3]; // 3: radii as in radius.js (5 squares)
   for (const r of d.radii) {
     const v = radiusCode(r);
     bytes.push(v >> 8, v & 0xff);
@@ -66,7 +66,7 @@ export function decodeResume(code, nDays) {
     if (bits >= 8) { bytes.push((acc >> (bits - 8)) & 0xff); bits -= 8; }
   }
   const len = 1 + nDays * 2 + 4;
-  if (bytes.length < len || bytes[0] !== 2) return null;
+  if (bytes.length < len || bytes[0] !== 3) return null;
   const body = bytes.slice(0, len - 1);
   if (checksum(body) !== bytes[len - 1]) return null;
   const radii = [], found = [], boxes = [];

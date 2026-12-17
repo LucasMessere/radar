@@ -6,7 +6,7 @@
 import { radiusCode, radiusFromCode } from "./radius.js";
 
 const ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32: no I, L, O, U
-const VERSION = 8; // 8: radii as in radius.js (4-square precision)
+const VERSION = 9; // 9: radii as in radius.js (5 squares)
 
 function keystream(n) {
   let s = 0x2f6b9a1d;

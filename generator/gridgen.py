@@ -15,12 +15,16 @@ COUNT_CAP = 20000
 DEBUG = False                   # above this many solutions a grid is too loose: try another
 
 
-DEFAULT_FORMAT = "J-{n}{r}"
+# J, minus, countdown, pin ("@"), the distance in 5 squares, km ("k", one square): 10 visible squares
+DEFAULT_FORMAT = "J-{n}@{r}k"
+# decoys: at least this many of each special square in the whole grid (the message holds one)
+MIN_COUNTS = {"J": 3, "-": 3, "@": 3, ".": 3, "k": 3}
+PIN, KM = "@", "k"
 
 
 def format_message(n: int, radius_km: float, digits: int = 4, fmt: str = DEFAULT_FORMAT) -> str:
-    """Fill the message template: {n} = countdown, {r} = radius in 4 squares (radius.py).
-    Default 'J-{n}{r}' gives J-412.4 or J-01.35 (always 7 squares). `digits` is ignored."""
+    """Fill the message template: {n} = countdown, {r} = radius in 5 squares (radius.py).
+    Default 'J-{n}@{r}k' gives J-4@12.40k (always 10 squares: @ = pin, k = km). `digits` is ignored."""
     return format_message_pattern(n, radius_km, digits, fmt)[0]
 
 
@@ -47,7 +51,9 @@ def format_message_pattern(n: int, radius_km: float, digits: int = 4, fmt: str =
 
 
 def display_message(msg: str) -> str:
-    return f"{msg[:3]} {msg[3:]}"
+    """'J-6@24.65k' -> 'J-6 (pin) 24.65 km'."""
+    out = msg.replace(PIN, " (pin) ", 1)
+    return out[:-1] + " km" if out.endswith(KM) else out
 
 
 # ---------- grid shapes ----------
@@ -90,23 +96,28 @@ def _remove_cells(cells: set, k: int, rng, edge_only: bool) -> set | None:
     return cells
 
 
-def make_shape(area: int, style: str, rng: random.Random, min_rows=3, min_cols=3) -> Grid | None:
+def make_shape(area: int, style: str, rng: random.Random, min_rows=3, min_cols=3, cols=None) -> Grid | None:
     """Random grid shape of exactly `area` cells, at least min_rows x min_cols (grids only grow,
-    so yesterday's rules like "column F" still make sense)."""
-    g = _make_shape(area, style, rng, min_rows, min_cols)
-    if g is None or g.rows < min_rows or g.cols < min_cols:
+    so yesterday's rules like "column F" still make sense). cols: a fixed width (the grid slides
+    into a holder of that width; only the rows may grow)."""
+    g = _make_shape(area, style, rng, min_rows, min_cols, cols)
+    if g is None or g.rows < min_rows or g.cols < min_cols or (cols and g.cols != cols):
         return None
     return g
 
 
-def _make_shape(area, style, rng, min_rows, min_cols):
+def _make_shape(area, style, rng, min_rows, min_cols, cols=None):
     if style == "mixed":
         style = rng.choice(["rectangle", "holes", "holes", "irregular", "irregular"])
     dims = []
-    for h in range(min_rows, MAX_ROWS + 1):
-        for w in range(min_cols, MAX_COLS + 1):
-            if max(h, w) <= 2 * min(h, w):
-                dims.append((h, w))
+    if cols:
+        dims = [(h, cols) for h in range(min_rows, MAX_ROWS + 1)]
+    else:
+        for h in range(min_rows, MAX_ROWS + 1):
+            for w in range(min_cols, MAX_COLS + 1):
+                if max(h, w) <= 2 * min(h, w):
+                    dims.append((h, w))
+    slack = max(4, cols - 1) if cols else 4  # a fixed width may need up to a row's worth of gaps
     if style == "rectangle":
         opts = [(h, w) for h, w in dims if h * w == area]
         if not opts:
@@ -114,7 +125,7 @@ def _make_shape(area, style, rng, min_rows, min_cols):
         else:
             return Grid.rectangle(*rng.choice(opts))
     if style == "holes":
-        opts = [(h, w) for h, w in dims if area < h * w <= area + 4]
+        opts = [(h, w) for h, w in dims if area < h * w <= area + slack]
         if not opts:
             return None
         h, w = rng.choice(opts)
@@ -134,7 +145,7 @@ def _make_shape(area, style, rng, min_rows, min_cols):
 
 def assign_chars(grid: Grid, holes, message: str, rng, min_counts=None) -> dict:
     """Message in the visible cells (reading order), decoys everywhere else."""
-    min_counts = min_counts or {"J": 3, "-": 3, ".": 2}
+    min_counts = min_counts or MIN_COUNTS
     chars = {rc: ch for rc, ch in zip(holes, message)}
     covered = [rc for rc in grid.order() if rc not in chars]
     pool = []
@@ -201,7 +212,7 @@ def generate_day(day_id: str, pieces: list[Piece], message: str, n: int, prev: l
                  rng: random.Random, style="mixed", allow_flip=False, imposed: dict | None = None,
                  fixed_grid: Grid | None = None, format_rule=True, attempts=1500, pool=6,
                  min_difficulty=0, min_counts=None, rule_needed=True, min_dims=(3, 3),
-                 pattern=None, auto=False, labels=None, log=print) -> DayResult:
+                 pattern=None, auto=False, labels=None, cols=None, log=print) -> DayResult:
     """Try up to `attempts` grids, keep up to `pool` valid ones, return the best.
 
     Best = nicest rule type first (symbol rules before "cell stays visible"), then a difficulty
@@ -218,7 +229,7 @@ def generate_day(day_id: str, pieces: list[Piece], message: str, n: int, prev: l
     for attempt in range(attempts):
         if len(found) >= pool:
             break
-        grid = fixed_grid or make_shape(area, style, rng, *min_dims)
+        grid = fixed_grid or make_shape(area, style, rng, *min_dims, cols=cols)
         if grid is None or grid.area != area:
             continue
         # 1) a random solution that respects every earlier rule (and the imposed one)
@@ -279,7 +290,7 @@ def generate_day(day_id: str, pieces: list[Piece], message: str, n: int, prev: l
                 f"the best of them (both go on the photo card), or remove your constraint and let the "
                 f"generator choose one.")
         if last_reason.startswith("no placement"):
-            blocker = diagnose_block(area, pieces, H, allow_flip, prev, imposed, style, rng, min_dims)
+            blocker = diagnose_block(area, pieces, H, allow_flip, prev, imposed, style, rng, min_dims, cols=cols)
             if blocker:
                 explain, blamed = blocker
                 err = RuleError if any(c is imposed for c in blamed) and imposed else RuntimeError
@@ -304,16 +315,17 @@ def _unique_rules(sols, target, names, rng) -> list:
 
 
 def diagnose_block(area, pieces, H, allow_flip, prev, imposed, style, rng, min_dims, shapes=40,
-                   node_limit=60000):
+                   node_limit=60000, cols=None):
     """Find which rule makes the day impossible: try the rules one by one on a few grid shapes.
 
     Returns (function(name) -> explanation, rules to blame), or None if nothing is clearly to blame (then the
     shapes or pieces are the problem)."""
-    grids = [g for g in (make_shape(area, style, rng, *min_dims) for _ in range(shapes * 3))
+    grids = [g for g in (make_shape(area, style, rng, *min_dims, cols=cols) for _ in range(shapes * 3))
              if g is not None and g.area == area][:shapes]
     if not grids:
-        return (lambda name: (f"No grid shape of {area} squares fits (at least {min_dims[0]} rows x "
-                             f"{min_dims[1]} columns, at most {MAX_ROWS} x {MAX_COLS}). Use fewer or smaller pieces."), [])
+        width = f"{cols} squares wide" if cols else f"at least {min_dims[1]} columns"
+        return (lambda name: (f"No grid shape of {area} squares fits (at least {min_dims[0]} rows, {width}, "
+                             f"at most {MAX_ROWS} rows). Use fewer or smaller pieces, or a wider grid."), [])
 
     def possible(rules):
         return any(Problem(g, pieces, H, allow_flip, rules).solve(cap=1, rng=rng, node_limit=node_limit).solutions

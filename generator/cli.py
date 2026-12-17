@@ -140,6 +140,7 @@ def cmd_grids(a):
     kw = {}
     if pcfg.get("decoys"):
         kw["min_counts"] = pcfg["decoys"]
+    kw["cols"] = pcfg.get("grid_cols", 8)  # fixed width: the grids slide into a holder
     labels = {k: p.label for k, p in pieces.items()}
     print(f"Generating {len(specs)} grids (seed {seed}); this can take a few minutes...")
     try:
@@ -173,6 +174,11 @@ def cmd_grids(a):
     (out / "grids.txt").write_text("\n\n".join(report), encoding="utf-8")
     print("\n\n".join(report))
     print(f"\nDifficulty by day: {' -> '.join(str(d['difficulty']) for d in days)}")
+    cell = data["cell_mm"]
+    tall = max(days, key=lambda d: d["rows"])
+    print(f"Holder: every grid is {days[0]['cols']} squares wide ({days[0]['cols'] * cell} mm); tallest grid "
+          f"{tall['rows']} rows ({tall['rows'] * cell} mm) on {tall['id']}. Rows by day: "
+          + ", ".join(f"{d['id']} {d['rows']}" for d in days))
     print(f"Wrote {out / 'grids.json'} and grids.txt. Every grid has exactly one solution.")
 
 

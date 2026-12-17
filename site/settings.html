@@ -51,8 +51,8 @@
     <h2>Home <small>(day 7, 13 January)</small></h2>
     <div id="home-ed"></div>
     <label class="lbl" for="home-radius">Home circle radius (km)</label>
-    <input id="home-radius" type="text" inputmode="decimal" placeholder="1.35" autocomplete="off" aria-describedby="home-radius-help">
-    <p class="hint" id="home-radius-help">The circle centred on home that goes through every box (it is the last day's answer, written in 4 squares: under 10 km you can set it to 10 m, e.g. 1.35). Leave empty to use the boxes' average distance.</p>
+    <input id="home-radius" type="text" inputmode="decimal" placeholder="1.304" autocomplete="off" aria-describedby="home-radius-help">
+    <p class="hint" id="home-radius-help">The circle centred on home that goes through every box (it is the last day's answer, written in 5 squares: under 10 km to the metre, e.g. 1.304). Leave empty to use the boxes' average distance.</p>
 
     <h2>Box spots</h2>
     <p class="hint">Each box sits on the home circle (red dashed line on the map); a spot a few metres off is moved onto it. Tap “Pick on map”, then tap the map. The hint can stay empty for now.</p>
@@ -68,6 +68,8 @@
     <div class="row">
       <label class="lbl lbl--inline" for="start-date">First day</label>
       <input id="start-date" type="date">
+      <label class="lbl lbl--inline" for="open-time">Opens at</label>
+      <input id="open-time" type="time" step="3600">
       <button class="btn btn--ghost btn--small" id="best-pairing">Best pairing</button>
     </div>
     <p id="pairing-msg" role="status"></p>
@@ -99,8 +101,15 @@
 
   <!-- 3 PUZZLES -->
   <section class="tab" id="tab-puzzles" hidden>
-    <p class="lead">One grid per day. Once the pieces are placed, only the squares giving the day and the radius stay visible. Each day adds a rule (drawn on the photo card) so there is only one solution. Pieces only ever add up: a piece given one day stays in every later grid.</p>
+    <p class="lead">One grid per day. Once the pieces are placed, only 10 squares stay visible: J, -, the day, a pin, the distance in 5 squares and km. The grid also holds extra J, -, pins, dots and km squares that the pieces hide. Each day adds a rule (drawn on the photo card) so there is only one solution. Pieces only ever add up: a piece given one day stays in every later grid.</p>
     <label class="check"><input type="checkbox" id="rows-cols"> Rules the generator picks: rows and columns only</label>
+    <div class="row">
+      <label class="lbl lbl--inline" for="grid-cols">Grid width</label>
+      <select id="grid-cols"></select>
+      <span class="hint" id="grid-cols-mm"></span>
+    </div>
+    <p class="hint">Every day's grid has this width (it slides into your holder); only the number of rows can grow.</p>
+    <p id="grid-holder" role="status"></p>
     <div class="row">
       <button class="btn" id="gen-btn">Generate puzzles</button>
       <button class="btn btn--ghost" id="reroll-btn">Other puzzles</button>

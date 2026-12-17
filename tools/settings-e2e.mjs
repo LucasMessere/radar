@@ -129,7 +129,9 @@ await pv.screenshot({ path: `${out}/06-preview.png` });
 let searched = false;
 await pv.route(/nominatim|photon/, (r) => { searched = true; r.fulfill({ status: 200, contentType: "application/json", body: "[]" }); });
 await pv.locator(".tx .is-active button").click();
-await pv.fill("#radius", "24,6");
+// the day-1 radius as the preview game knows it (5 squares since 2026-12-17, e.g. 24.61)
+const r1 = await pv.evaluate(() => JSON.parse(localStorage.getItem("radar.preview.game")).test_answers?.[0]?.radius);
+await pv.fill("#radius", String(r1 || "24.61").replace(".", ","));
 await pv.click("text=Déchiffrer");
 await pv.fill("#place", "La Gare !");
 await pv.click("text=Chercher");

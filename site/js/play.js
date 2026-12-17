@@ -3,6 +3,7 @@
 // row, leftmost) lands on the square tapped. Tap a placed piece to take it back.
 import { Grid, parsePiece, rc, rowOf, colOf, parseCellName, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
 import { Solution, check, textFr } from "./puzzle/constraints.js";
+import { glyph, messageText } from "./puzzle/glyphs.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const TINTS = ["#8ecae6", "#ffb703", "#90be6d", "#f28482", "#cdb4db", "#f4a261", "#a8dadc", "#e9c46a", "#b5e48c", "#ffafcc", "#bde0fe", "#d4a373"];
@@ -108,13 +109,13 @@ export function openPlay(day, k, lib, onSolved) {
     const read = holes.map((c) => chars.get(c)).join("");
     if (broken.length) { status.textContent = `All pieces placed, but this rule is broken: ${textFr(broken[0], labels)}.`; return; }
     const prefix = day.message.slice(0, 3);
-    if (!read.startsWith(prefix) || !/^J-\d(\d\.\d\d|\d\d\.\d|\d{4})$/.test(read)) {
-      status.textContent = `All rules hold, but the visible squares read “${read}”: they should read ${prefix} then a radius.`;
+    if (!read.startsWith(prefix) || !/^J-\d@(\d\.\d{3}|\d\d\.\d\d|\d{3}\.\d|\d{5})k$/.test(read)) {
+      status.textContent = `All rules hold, but the visible squares read “${messageText(read)}”: they should read ${prefix}, a pin, a distance and km.`;
       return;
     }
     done = true;
     const secs = (Date.now() - t0) / 1000;
-    status.textContent = read === day.message ? `Solved in ${fmtTime(secs)}: ${read.slice(0, 3)} ${read.slice(3)}.`
+    status.textContent = read === day.message ? `Solved in ${fmtTime(secs)}: ${messageText(read)}.`
       : `Valid but different from the expected answer (${read}): tell me, this should not happen.`;
     if (read === day.message) onSolved?.(secs);
     draw();
@@ -137,8 +138,7 @@ export function openPlay(day, k, lib, onSolved) {
         const sym = symbolsOf(p).find(([k]) => k === c);
         if (sym) g.append(svgEl("text", { x: x + S / 2, y: y + S * 0.7, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" }, SYMBOL_GLYPHS[sym[1]]));
       } else {
-        g.append(svgEl("text", { x: x + S / 2, y: y + S * 0.72, "text-anchor": "middle", "font-size": 28, "font-family": "VT323, monospace",
-                                 fill: done ? "var(--signal)" : "var(--ink)" }, chars.get(c)));
+        g.append(glyph(svgEl, chars.get(c), x, y, S, done ? "var(--signal)" : "var(--ink)"));
       }
       board.append(g);
     }
@@ -184,7 +184,7 @@ export function openPlay(day, k, lib, onSolved) {
     el("div", { class: "play__head" }, el("h2", { id: "play-h" }, `Day ${k + 1}: your turn`), timer, close),
     el("details", { class: "play__rules", open: true }, el("summary", {}, `Rules in force (${day.rules_fr.length})`),
       el("ul", {}, day.rules_fr.map((r) => el("li", {}, r)))),
-    el("p", { class: "hint" }, `Place every piece. ${blocked.size ? "Dark squares are blocked. " : ""}The squares left visible must read ${day.message.slice(0, 3)} and the radius.`),
+    el("p", { class: "hint" }, `Place every piece. ${blocked.size ? "Dark squares are blocked. " : ""}The squares left visible must read ${day.message.slice(0, 3)}, a pin, the distance and km.`),
     board, status, tray, el("div", { class: "row" }, rot, clear));
   document.body.append(dlg);
   draw();

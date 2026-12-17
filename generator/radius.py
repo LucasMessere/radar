@@ -1,15 +1,18 @@
-"""Radii: the grid always shows the radius in exactly 4 squares (the dot is a square too),
-as precise as 4 squares allow: under 10 km "1.35" (10 m), 10 to 99 km "24.6" (100 m),
-100 km and more "0310" (1 km). The lock uses the plain number ("1.35", "24.6", "310").
-Same rules as site/js/radius.js (rounding half up, like JavaScript's Math.round)."""
+"""Radii: every grid shows the distance in exactly 5 squares (the dot is a square too),
+as precise as 5 squares allow: under 10 km "1.304" (1 m), 10 to 99 km "24.65" (10 m),
+100 to 999 km "309.4" (100 m), 1000 km + "01234". The lock uses the plain number
+("1.304", "24.65", "309.4"). Same rules as site/js/radius.js (rounding half up, like
+JavaScript's Math.round)."""
 
 from __future__ import annotations
 
 import math
 
+SQUARES = 5
+
 
 def _decimals(km: float) -> int:
-    return 2 if km < 9.995 else 1 if km < 99.95 else 0
+    return 3 if km < 9.9995 else 2 if km < 99.995 else 1 if km < 999.95 else 0
 
 
 def round_radius(km: float) -> float:
@@ -18,16 +21,16 @@ def round_radius(km: float) -> float:
 
 
 def radius_text(km: float) -> str:
-    """The 4 squares of the grid."""
+    """The 5 squares of the grid."""
     v = round_radius(km)
-    t = f"{v:.{_decimals(v)}f}".rjust(4, "0")
-    if len(t) != 4:
-        raise ValueError(f"radius {km} km does not fit in 4 squares")
+    t = f"{v:.{_decimals(v)}f}".rjust(SQUARES, "0")
+    if len(t) != SQUARES:
+        raise ValueError(f"radius {km} km does not fit in {SQUARES} squares")
     return t
 
 
 def radius_key(km: float) -> str:
-    """The lock's text, like JavaScript's String(number): 1.35 -> "1.35", 1.3 -> "1.3", 310 -> "310"."""
+    """The lock's text, like JavaScript's String(number): 1.304 -> "1.304", 1.3 -> "1.3", 310 -> "310"."""
     v = round_radius(km)
     t = f"{v:.{_decimals(v)}f}"
     return t.rstrip("0").rstrip(".") if "." in t else t

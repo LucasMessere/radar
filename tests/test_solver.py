@@ -59,16 +59,16 @@ def test_constraints_filter():
 
 
 def test_message_format():
-    # always 7 squares: J-n + the radius in 4 squares (as precise as they allow)
-    assert format_message(4, 12.4) == "J-412.4"
-    assert format_message(4, 7.314) == "J-47.31"
-    assert format_message(0, 1.3) == "J-01.30"
-    assert format_message(2, 117.66) == "J-20118"
-    assert format_message(6, 309.4) == "J-60309"
+    # always 10 squares: J, -, n, pin (@), the distance in 5 squares, km (k)
+    assert format_message(4, 12.4) == "J-4@12.40k"
+    assert format_message(4, 7.3141) == "J-4@7.314k"
+    assert format_message(0, 1.3) == "J-0@1.300k"
+    assert format_message(2, 117.66) == "J-2@117.7k"
+    assert format_message(6, 309.44) == "J-6@309.4k"
     with pytest.raises(ValueError):
-        format_message(1, 12345.0)
-    pat = message_pattern("J-412.4")
-    assert pat[2] == {"4"} and "7" in pat[3] and pat[5] == {"."}
+        format_message(1, 123456.0)
+    pat = message_pattern("J-4@12.40k")
+    assert pat[2] == {"4"} and pat[3] == {"@"} and "7" in pat[4] and pat[6] == {"."} and pat[9] == {"k"}
 
 
 def test_shapes_have_exact_area():
@@ -108,8 +108,8 @@ def test_rule_texts():
 def test_custom_message_format():
     from generator.gridgen import format_message_pattern
     msg, pat = format_message_pattern(3, 8.25, 2, "{r}J{n}")
-    assert msg == "8.25J3"
-    assert pat[0] == set("0123456789") and pat[1] == {"."} and pat[4] == {"J"} and pat[5] == {"3"}
+    assert msg == "8.250J3"
+    assert pat[0] == set("0123456789") and pat[1] == {"."} and pat[5] == {"J"} and pat[6] == {"3"}
     with pytest.raises(ValueError):
         format_message_pattern(3, 8.2, 2, "J-{n}")          # no radius
     with pytest.raises(ValueError):

@@ -7,12 +7,15 @@ import { radiusText } from "../radius.js";
 
 export const MAX_COLS = 9, MAX_ROWS = 12;      // fits A4 portrait with 20 mm squares
 const COUNT_CAP = 20000;
-export const DEFAULT_FORMAT = "J-{n}{r}";
+// J, minus, countdown, pin, the distance in 5 squares, km (one square): 10 visible squares
+export const DEFAULT_FORMAT = "J-{n}@{r}k";
+// decoys: at least this many of each special square in the whole grid (the message holds one)
+export const MIN_COUNTS = { J: 3, "-": 3, "@": 3, ".": 3, k: 3 };
 const DIGITS = new Set("0123456789");
 
 export class RuleError extends Error {}         // the owner's rule is the problem: retrying won't help
 
-/** Fill the template: {n} = countdown, {r} = radius in 4 squares ("1.35", "24.6", "0310").
+/** Fill the template: {n} = countdown, {r} = radius in 5 squares ("1.304", "24.65", "309.4").
  *  Returns [message, pattern]. (`digits` is ignored: kept so older callers still work.) */
 export function formatMessage(n, radiusKm, digits = 4, fmt = DEFAULT_FORMAT) {
   if (!fmt.includes("{r}")) throw new Error("the message format must contain {r} (the radius)");
@@ -28,7 +31,7 @@ export function formatMessage(n, radiusKm, digits = 4, fmt = DEFAULT_FORMAT) {
   }
   return [msg, pattern];
 }
-export const displayMessage = (m) => `${m.slice(0, 3)} ${m.slice(3)}`;
+export { messageText as displayMessage } from "./glyphs.js";
 
 // ---------- grid shapes ----------
 
@@ -64,22 +67,25 @@ function removeCells(cells, k, rng, edgeOnly) {
 }
 const box = (h, w) => { const s = new Set(); for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) s.add(rc(r, c)); return s; };
 
-/** Random grid shape of exactly `area` cells, at least minRows x minCols (grids only grow). */
-export function makeShape(area, style, rng, minRows = 3, minCols = 3) {
-  const g = makeShape0(area, style, rng, minRows, minCols);
-  return g && g.rows >= minRows && g.cols >= minCols ? g : null;
+/** Random grid shape of exactly `area` cells, at least minRows x minCols (grids only grow).
+ *  cols: a fixed width (the grid slides into a holder of that width; only the rows may grow). */
+export function makeShape(area, style, rng, minRows = 3, minCols = 3, cols = null) {
+  const g = makeShape0(area, style, rng, minRows, minCols, cols);
+  return g && g.rows >= minRows && g.cols >= minCols && (!cols || g.cols === cols) ? g : null;
 }
-function makeShape0(area, style, rng, minRows, minCols) {
+function makeShape0(area, style, rng, minRows, minCols, cols) {
   if (style === "mixed") style = rng.choice(["rectangle", "holes", "holes", "irregular", "irregular"]);
   const dims = [];
-  for (let h = minRows; h <= MAX_ROWS; h++) for (let w = minCols; w <= MAX_COLS; w++) if (Math.max(h, w) <= 2 * Math.min(h, w)) dims.push([h, w]);
+  if (cols) for (let h = minRows; h <= MAX_ROWS; h++) dims.push([h, cols]);
+  else for (let h = minRows; h <= MAX_ROWS; h++) for (let w = minCols; w <= MAX_COLS; w++) if (Math.max(h, w) <= 2 * Math.min(h, w)) dims.push([h, w]);
+  const slack = cols ? Math.max(4, cols - 1) : 4;  // a fixed width may need up to a row's worth of gaps
   if (style === "rectangle") {
     const opts = dims.filter(([h, w]) => h * w === area);
     if (!opts.length) style = "holes";
     else return Grid.rectangle(...rng.choice(opts));
   }
   if (style === "holes") {
-    const opts = dims.filter(([h, w]) => area < h * w && h * w <= area + 4);
+    const opts = dims.filter(([h, w]) => area < h * w && h * w <= area + slack);
     if (!opts.length) return null;
     const [h, w] = rng.choice(opts);
     const cells = removeCells(box(h, w), h * w - area, rng, false);
@@ -98,7 +104,7 @@ function makeShape0(area, style, rng, minRows, minCols) {
 // ---------- decoys ----------
 
 /** Message in the visible cells (reading order), decoys everywhere else. Returns Map cell -> char. */
-export function assignChars(grid, holes, message, rng, minCounts = { J: 3, "-": 3, ".": 2 }) {
+export function assignChars(grid, holes, message, rng, minCounts = MIN_COUNTS) {
   const chars = new Map(holes.map((k, i) => [k, message[i]]));
   const covered = grid.cells.filter((k) => !chars.has(k));
   let pool = [];
@@ -128,14 +134,16 @@ function uniqueRules(sols, target, names, rng, allowed = null) {
 }
 
 /** Which rule makes the day impossible? Returns [explain(name), blamed rules] or null. */
-function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims, shapes = 40) {
+function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims, shapes = 40, cols = null) {
   // imposed: the owner's rules for this day (array)
   const grids = [];
   for (let i = 0; i < shapes * 3 && grids.length < shapes; i++) {
-    const g = makeShape(area, style, rng, ...minDims);
+    const g = makeShape(area, style, rng, ...minDims, cols);
     if (g && g.area === area) grids.push(g);
   }
-  if (!grids.length) return [() => `No grid shape of ${area} squares fits (at most ${MAX_ROWS} x ${MAX_COLS}). Use fewer or smaller pieces.`, []];
+  if (!grids.length) return [() => cols
+    ? `No grid shape of ${area} squares fits ${cols} squares wide (at most ${MAX_ROWS} rows). Use fewer or smaller pieces, or a wider grid.`
+    : `No grid shape of ${area} squares fits (at most ${MAX_ROWS} x ${MAX_COLS}). Use fewer or smaller pieces.`, []];
   const possible = (rules) => grids.some((g) => new Problem(g, pieces, H, allowFlip, rules).solve({ cap: 1, rng, nodeLimit: 60000 }).solutions.length);
   if (!possible([])) return [() => "Even without any rule, the pieces do not fit the grid shapes tried.", []];
   const rules = [...prev, ...imposed];
@@ -157,7 +165,7 @@ function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, mi
 export function generateDay(o) {
   const { dayId, pieces, message, pattern, prev, rng, style = "mixed", allowFlip = false,
           formatRule = true, attempts = 1500, pool = 6, minDifficulty = 0, minCounts, minDims = [3, 3],
-          auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", log = () => {} } = o;
+          auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", cols = null, log = () => {} } = o;
   const imposed = o.imposed == null ? [] : [].concat(o.imposed);
   const H = message.length;
   // blocked squares: no piece may cover them, so they stay visible (they carry no character)
@@ -169,7 +177,7 @@ export function generateDay(o) {
   let lastReason = "no grid shape found", notEnough = null;
   const found = [];
   for (let attempt = 0; attempt < attempts && found.length < wanted; attempt++) {
-    const full = makeShape(area, style, rng, ...minDims);
+    const full = makeShape(area, style, rng, ...minDims, cols);
     if (!full || full.area !== area) continue;
     const blockedCells = blocked ? rng.shuffle([...full.cells]).slice(0, blocked).sort((a, b) => a - b) : [];
     const grid = blocked ? new Grid(full.cells.filter((k) => !blockedCells.includes(k))) : full;
@@ -211,7 +219,7 @@ export function generateDay(o) {
         "Tick \"add a rule automatically\" to keep yours and add the best one, or remove your rule.");
     }
     if (lastReason.startsWith("no placement")) {
-      const b = diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims);
+      const b = diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims, 40, cols);
       if (b) {
         const [explain, blamed] = b;
         const E = blamed.some((c) => imposed.includes(c)) ? RuleError : Error;
@@ -240,7 +248,7 @@ export function generateDay(o) {
 /** Every day in order (rules accumulate). If a day gets stuck, restart the chain.
  *  days: [{id, pieces:[Piece], message, pattern, constraint?}] */
 export function generateAll(days, rng, { style = "mixed", allowFlip = false, formatRule = true, restarts = 12,
-                                         auto = false, labels = {}, minCounts, allowed = null, log = () => {} } = {}) {
+                                         auto = false, labels = {}, minCounts, allowed = null, cols = null, log = () => {} } = {}) {
   let last = null;
   for (let attempt = 0; attempt < restarts; attempt++) {
     if (attempt) log(`restarting the whole chain (try ${attempt + 1}/${restarts}): ${last.message}`);
@@ -250,7 +258,7 @@ export function generateAll(days, rng, { style = "mixed", allowFlip = false, for
       for (const d of days) {
         const r = generateDay({ dayId: d.id, pieces: d.pieces, message: d.message, pattern: d.pattern, prev, rng,
           style: d.style || style, allowFlip, imposed: d.constraints || d.constraint || null, formatRule, minDifficulty: md,
-          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: d.level || "normal", log });
+          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: d.level || "normal", cols, log });
         out.push(r);
         prev = r.allConstraints; md = r.difficulty; dims = [r.grid.rows, r.grid.cols];
       }

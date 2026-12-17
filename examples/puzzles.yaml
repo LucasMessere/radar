@@ -5,11 +5,12 @@
 
 allow_flip: false
 shape_style: mixed      # rectangle | holes | irregular | mixed
-format_rule: true       # she knows the visible squares read "J-n" + the radius
+format_rule: true       # she knows the visible squares read "J-n", a pin, the distance and km
 seed: 2027              # change it to get different grids
 cell_mm: 20             # printed square size = piece square size
-decoys: {"J": 3, "-": 3, ".": 2}   # minimum per grid (message included)
-message_format: "J-{n}{r}"   # visible squares: {n} = countdown, {r} = radius (e.g. J-412.4); no spaces
+decoys: {"J": 3, "-": 3, "@": 3, ".": 3, "k": 3}   # minimum per grid (message included); @ = pin, k = km
+message_format: "J-{n}@{r}k"   # 10 visible squares: J - countdown, pin, distance in 5 squares, km; no spaces
+grid_cols: 8            # fixed grid width in squares (the grids slide into a holder); rows may grow
 
 pieces:
   P1: {label: "L",   shape: "^X\nX.\nX."}

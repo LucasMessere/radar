@@ -92,20 +92,28 @@ def rich_width(text, size):
 
 def outline(cells) -> list[list[tuple[int, int]]]:
     """Boundary loops of a set of (row, col) cells, as lattice points (x=col, y=row)."""
-    edges = {}
+    # a corner where two cells touch only diagonally starts two edges: keep a list per point
+    edges: dict[tuple[int, int], list[tuple[int, int]]] = {}
     cs = set(map(tuple, cells))
     for r, c in cs:
         for (a, b), nb in ((((c, r), (c + 1, r)), (r - 1, c)), (((c + 1, r), (c + 1, r + 1)), (r, c + 1)),
                            (((c + 1, r + 1), (c, r + 1)), (r + 1, c)), (((c, r + 1), (c, r)), (r, c - 1))):
             if nb not in cs:
-                edges[a] = b
+                edges.setdefault(a, []).append(b)
+
+    def take(p):
+        nxt = edges[p].pop()
+        if not edges[p]:
+            del edges[p]
+        return nxt
     loops = []
     while edges:
-        start, nxt = edges.popitem()
+        start = next(iter(edges))
+        nxt = take(start)
         loop = [start]
         while nxt != start:
             loop.append(nxt)
-            nxt = edges.pop(nxt)
+            nxt = take(nxt)
         # drop collinear points
         simp = [p for i, p in enumerate(loop)
                 if not ((loop[i - 1][0] == p[0] == loop[(i + 1) % len(loop)][0]) or
@@ -121,6 +129,40 @@ def page_for(paper, w_mm, h_mm):
     if w_mm + 30 > size[0] / mm or h_mm + 45 > size[1] / mm:
         return A4, paper != "A4"
     return size, False
+
+
+def draw_pin(c, x, y, cell, color=INK):
+    """Map pin in the square whose bottom-left corner is (x, y): same shape as site/js/puzzle/glyphs.js."""
+    from reportlab.pdfgen.canvas import FILL_EVEN_ODD
+
+    def pt(ux, uy):  # glyph units (y down, 0..1) -> page
+        return x + (0.14 + ux * 0.72) * cell, y + cell - (0.10 + uy * 0.72) * cell
+    cx, cy, r = 0.5, 0.406, 0.235
+    p = c.beginPath()
+    p.moveTo(*pt(0.5, 0.87))
+    a0, a1 = math.atan2(0.52 - cy, 0.29 - cx), math.atan2(0.52 - cy, 0.71 - cx) + 2 * math.pi
+    for i in range(41):
+        a = a0 + (a1 - a0) * i / 40
+        p.lineTo(*pt(cx + r * math.cos(a), cy + r * math.sin(a)))
+    p.close()
+    hx, hy = pt(0.5, 0.395)
+    p.circle(hx, hy, 0.085 * 0.72 * cell)
+    c.setFillColor(color)
+    c.drawPath(p, stroke=0, fill=1, fillMode=FILL_EVEN_ODD)
+
+
+def draw_char(c, ch, x, y, cell, color=INK):
+    """One square's character: "@" is a map pin, "k" is "km"."""
+    if ch == "@":
+        draw_pin(c, x, y, cell, color)
+        return
+    c.setFillColor(color)
+    if ch == "k":
+        c.setFont(FONT, cell * 0.46)
+        c.drawCentredString(x + cell / 2, y + cell * 0.32, "km")
+    else:
+        c.setFont(FONT, cell * 0.72)
+        c.drawCentredString(x + cell / 2, y + cell * 0.25, ch)
 
 
 def draw_grid(c, day, cell, x0, y_top, highlight=None, fills=None, show_chars=True):
@@ -152,10 +194,7 @@ def draw_grid(c, day, cell, x0, y_top, highlight=None, fills=None, show_chars=Tr
             c.setLineWidth(2.2)
             c.rect(x + 1.5, y + 1.5, cell - 3, cell - 3, stroke=1, fill=1)
         if show_chars:
-            ch = day["chars"][name]
-            c.setFillColor(INK)
-            c.setFont(FONT, cell * 0.72)
-            c.drawCentredString(x + cell / 2, y + cell * 0.25, ch)
+            draw_char(c, day["chars"][name], x, y, cell)
     # thick outer border
     c.setLineWidth(2)
     for loop in outline(cells):
@@ -442,7 +481,8 @@ def make_solutions(grids, out: Path):
         c.setFillColor(INK)
         c.setFont(FONT, 20)
         msg = day["message"]
-        c.drawString(15 * mm, H - 30 * mm, f"{day['id']}  visible: {msg[:3]} {msg[3:]}   difficulty {day['difficulty']}")
+        from .gridgen import display_message
+        c.drawString(15 * mm, H - 30 * mm, f"{day['id']}  visible: {display_message(msg)}   difficulty {day['difficulty']}")
         x0 = (W - day["cols"] * cell) / 2
         y_top = H - 45 * mm
         draw_grid(c, day, cell, x0, y_top, highlight=set(day["solution"]["holes"]), fills=fills)

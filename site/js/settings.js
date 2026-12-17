@@ -9,6 +9,7 @@ import { parsePiece, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
 import { textFr } from "./puzzle/constraints.js";
 import { openPlay } from "./play.js";
 import { radiusKey, roundRadius } from "./radius.js";
+import { glyph, messageText } from "./puzzle/glyphs.js";
 
 const $ = (id) => document.getElementById(id);
 const CODE_HASH = "4e59ff789c115bd7a73d37522600ec9dab39eea6ffddaa70722ad19c4315bf83";
@@ -59,7 +60,7 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    home_radius_km: null, rules: {}, rows_cols_only: true, blocked: {}, level: {}, play_times: {},
+    home_radius_km: null, rules: {}, rows_cols_only: true, grid_cols: 8, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
     walk: null, walk_m: null, walk_source: null, grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
@@ -217,6 +218,7 @@ function renderPlaces() {
   $("box-remove").disabled = state.boxes.length <= 1;
   $("days-ed").replaceChildren(...state.days.map((d, k) => placeEditor(d, { title: `Day ${k + 1} · ${dayDate(k)}`, tag: `J-${6 - k}`, kind: "day" })));
   $("start-date").value = state.start_date;
+  $("open-time").value = `${String(state.unlock_hour ?? 12).padStart(2, "0")}:00`;
   $("final-message").value = state.final_message;
 }
 
@@ -387,7 +389,7 @@ function setPiece(k, name, on) {
 }
 
 /** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
-const configKey = (p) => JSON.stringify([planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only,
+const configKey = (p) => JSON.stringify([planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only, state.grid_cols,
                                           ALL_IDS.map((id) => [state.blocked[id] || 0, state.level[id] || "normal"])]);
 
 function pieceSvg(name) {
@@ -481,8 +483,19 @@ function dayBlock(k, d, stale) {
     d ? card(d, k, stale) : null);
 }
 
+const CELL_MM = 20;
 function renderPuzzles(focusK) {
   $("rows-cols").checked = !!state.rows_cols_only;
+  $("grid-cols").replaceChildren(...[5, 6, 7, 8, 9].map((n) => el("option", { value: n, selected: n === state.grid_cols }, `${n} squares`)));
+  $("grid-cols-mm").textContent = `= ${state.grid_cols * CELL_MM} mm`;
+  // what the owner needs to design the holder: the fixed width and the tallest grid
+  const gd = state.grids?.days || [];
+  if (gd.length) {
+    const tall = gd.reduce((a, d) => (d.rows > a.rows ? d : a));
+    const code = (d) => `J-${d.n ?? 6 - ALL_IDS.indexOf(d.id)}`;
+    $("grid-holder").textContent = `Holder: every grid is ${gd[0].cols} squares wide (${gd[0].cols * CELL_MM} mm). ` +
+      `Tallest grid: ${tall.rows} rows (${tall.rows * CELL_MM} mm), on ${code(tall)}. Rows by day: ${gd.map((d) => `${code(d)} ${d.rows}`).join(", ")}. Squares are ${CELL_MM} mm.`;
+  } else $("grid-holder").textContent = "";
   const p = getPlan();
   const stale = !!(state.grids && p && !p.fatal && state.grids.key !== configKey(p));
   const byId = Object.fromEntries((state.grids?.days || []).map((d) => [d.id, d]));
@@ -515,7 +528,7 @@ function generate(reroll) {
     renderPuzzles();
   };
   w.onerror = () => { log.textContent += "\nThe generator crashed. Reload the page and try again."; $("gen-btn").disabled = $("reroll-btn").disabled = false; };
-  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed, allowed: state.rows_cols_only ? ROWCOL : null });
+  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed, allowed: state.rows_cols_only ? ROWCOL : null, cols: state.grid_cols });
 }
 
 const parseName = (n) => [Number(n.slice(1)) - 1, n.charCodeAt(0) - 65];
@@ -546,7 +559,8 @@ function gridSvg(d, solved) {
       if (o.sym) add("text", { x: x + S / 2, y: y + S * 0.7, "text-anchor": "middle", "font-size": 26, fill: ink }, SYMBOL_GLYPHS[o.sym]);
     } else {
       const v = solved && vis.has(name);
-      add("text", { x: x + S / 2, y: y + S * 0.72, "text-anchor": "middle", "font-size": v ? 32 : 28, "font-family": "VT323, monospace", fill: v ? signal : ink }, ch);
+      svg.append(glyph((tag, a, text) => { const e = document.createElementNS(ns, tag); for (const [k2, v2] of Object.entries(a)) e.setAttribute(k2, v2); if (text != null) e.textContent = text; return e; },
+        ch, x, y, S, v ? signal : ink, v ? 32 : 28));
     }
   }
   if (solved) {   // thick outlines around each piece
@@ -561,12 +575,12 @@ function gridSvg(d, solved) {
       if (nb(r, c + 1) !== me) add("line", { x1: x + S, y1: y, x2: x + S, y2: y + S, ...w });
     }
   }
-  svg.setAttribute("aria-label", solved ? `Solution: visible squares read ${d.message}` : `Grid of ${rows} rows and ${cols} columns`);
+  svg.setAttribute("aria-label", solved ? `Solution: visible squares read ${messageText(d.message)}` : `Grid of ${rows} rows and ${cols} columns`);
   return svg;
 }
 
 function card(d, k, stale) {
-  const msg = `${d.message.slice(0, 3)} ${d.message.slice(3)}`;
+  const msg = messageText(d.message);
   const time = state.play_times?.[d.id];
   const solved = el("figure", { hidden: true }, el("figcaption", {}, `Solution: the ${d.message.length} red squares stay visible`), gridSvg(d, true));
   const showBtn = el("button", { class: "btn btn--small btn--ghost", type: "button", "aria-expanded": "false", onclick: () => {
@@ -602,7 +616,7 @@ function readyCheck() {
   return [p, null];
 }
 const extra = () => ({ words: Object.fromEntries([...state.days, state.home].map((d) => [d.id, d.words])),
-                       start_date: state.start_date, final_message: state.final_message || "Bravo !" });
+                       start_date: state.start_date, unlock_hour: state.unlock_hour ?? 12, final_message: state.final_message || "Bravo !" });
 
 function renderPublish() {
   $("default-check").checked = !!state.keep_default;
@@ -694,6 +708,8 @@ function start() {
   for (const b of document.querySelectorAll(".step")) b.onclick = () => show(b.dataset.tab);
   for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => show(b.dataset.go);
   $("start-date").onchange = (e) => { state.start_date = e.target.value || "2027-01-07"; save(); renderPlaces(); };
+  $("open-time").onchange = (e) => { state.unlock_hour = Number(String(e.target.value || "12").slice(0, 2)); save(); };
+  $("grid-cols").onchange = (e) => { state.grid_cols = Number(e.target.value); save(); renderPuzzles(); };
   $("final-message").oninput = (e) => { state.final_message = e.target.value; save(); };
   $("best-pairing").onclick = () => {
     const pm = $("pairing-msg");
