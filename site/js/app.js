@@ -29,6 +29,10 @@ let game, store, map, radar, tiles, detail, names;
 let blocks = [];
 let gpsWatch = null;
 let lastFix = null;
+let lastAcc = null;
+let heading = null;   // where the phone points (degrees from north), when it has a compass
+let wakeLock = null;
+const nearAlerted = new Set();
 
 // ---------------------------------------------------------------- helpers
 
@@ -150,8 +154,8 @@ function hud() {
   if (k < 0) { s.textContent = "Croisements analysés"; return; }
   const st = status(k);
   s.replaceChildren();
-  if (st === "active") s.append(el("span", { class: "dot", "aria-hidden": "true" }), `${code(k)} : transmission reçue`);
-  else if (st === "date") s.textContent = `${code(k)} : le ${fmtDate(game.days[k].date)}`;
+  if (st === "active") s.append(el("span", { class: "dot", "aria-hidden": "true" }), `${code(k)} reçue`);
+  else if (st === "date") s.textContent = `${code(k)} le ${fmtDate(game.days[k].date)}`;
   else s.textContent = "En écoute";
 }
 
@@ -165,14 +169,55 @@ function renderList() {
     const glyph = { done: "■", active: "▶", date: "·", wait: "·" }[st];
     const what = st === "done" ? `${blk?.name ?? "reçue"} · ${store.data.radii[k]} km`
       : st === "active" ? (store.data.radii[k] ? `rayon ${store.data.radii[k]} km : lieu à trouver` : "en attente du rayon")
-      : st === "date" ? `s'ouvre le ${fmtDate(d.date)}` : "verrouillée";
+      : st === "date" ? `s'ouvre le ${fmtDate(d.date)}`
+      : game.date_lock && todayISO() < d.date ? `le ${fmtDate(d.date)}` : `après ${code(k - 1)}`;
     return el("li", { class: st === "active" ? "is-active" : "" },
       el("button", { disabled: st === "date" || st === "wait", onclick: () => (st === "done" ? focusDay(k) : renderDay(k)) },
         el("span", { class: "code" }, code(k)), el("span", { class: "state", "aria-hidden": "true" }, glyph),
         el("span", { class: "what" }, what),
         el("span", { class: "sr-only" }, { done: "terminée", active: "à faire", date: "pas encore ouverte", wait: "verrouillée" }[st])));
   });
-  setSheet("Transmissions", el("ul", { class: "tx" }, items));
+  const next = game.days.findIndex((_, i) => status(i) === "date");
+  const firstOpen = game.days.findIndex((_, i) => status(i) !== "done");
+  const cd = next >= 0 && next === firstOpen
+    ? el("div", { class: "countdown" },
+        el("p", {}, `Prochaine transmission : ${code(next)}, le ${fmtDate(game.days[next].date)} à minuit`),
+        el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtCountdown(game.days[next].date)))
+    : null;
+  setSheet("Transmissions", [cd, el("ul", { class: "tx" }, items)]);
+  watchClock(next >= 0 && next === firstOpen ? game.days[next].date : null);
+}
+
+/** Time left until local midnight at the start of `iso`, as "12 j 05:12:33" or "05:12:33". */
+function fmtCountdown(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  let s = Math.max(0, Math.floor((new Date(y, m - 1, d) - Date.now()) / 1000));
+  const days = Math.floor(s / 86400); s %= 86400;
+  const hms = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
+  return days ? `${days} j ${hms}` : hms;
+}
+
+let clock = null;
+/** Ticks the countdown every second; when the date arrives, the day opens by itself. */
+function watchClock(iso) {
+  clearInterval(clock); clock = null;
+  if (!iso) return;
+  clock = setInterval(() => {
+    if (todayISO() >= iso) {
+      clearInterval(clock); clock = null;
+      beep("ping"); vibrate([60, 60, 60]);
+      say("Nouvelle transmission reçue.");
+      if (!store.data.route && !$("sheet-body").querySelector("form")) renderList(); else hud();
+      return;
+    }
+    const c = $("countdown");
+    if (c) c.textContent = fmtCountdown(iso);
+  }, 1000);
+}
+
+/** Short buzz on phones that can (Android); silently nothing elsewhere. Follows the sound switch. */
+function vibrate(pattern) {
+  if (sound.on && navigator.vibrate) try { navigator.vibrate(pattern); } catch { /* not allowed yet */ }
 }
 
 function renderDay(k) {
@@ -196,14 +241,14 @@ function renderDay(k) {
       const blk = await decryptDay(game.days[k], dayPassword(k, radii, game.days.length), game.kdf);
       go.disabled = false; go.textContent = "Déchiffrer";
       if (!blk) {
-        beep("bad");
+        beep("bad"); vibrate([30, 40, 30]);
         msg.replaceChildren(el("div", { class: "sys sys--bad" }, el("div", { class: "sys__title" }, "SIGNAL BROUILLÉ"),
           el("p", {}, `Le rayon ${r.replace(".", ",")} km ne déchiffre pas ${code(k)}. Vérifie la grille et les règles de toutes les cartes.`)));
         input.setAttribute("aria-invalid", "true");
         input.select();
         return;
       }
-      beep("lock");
+      beep("lock"); vibrate(40);
       store.data.radii[k] = r; blocks[k] = blk; store.save();
       say(`Signal déchiffré. Rayon ${r} kilomètres.`);
       renderDay(k);
@@ -475,12 +520,17 @@ function renderWalk() {
   const nb = nextBox();
   if (!nb) return showFinal();
   const dline = el("div", { class: "readout", id: "next-dist" }, lastFix ? fmtDist(dist(lastFix, [nb.lat, nb.lon])) : "—");
+  const compass = el("div", { class: "compass", id: "compass", hidden: !lastFix },
+    el("div", { class: "compass__dial", "aria-hidden": "true" },
+      el("span", { class: "compass__n", id: "compass-n" }, "N"),
+      el("img", { class: "compass__arrow", id: "compass-arrow", src: ARROW_SVG, alt: "" })),
+    el("p", { id: "compass-text" }));
   const gpsBtn = el("button", { class: "btn btn--ghost", onclick: toggleGps, "aria-pressed": String(!!gpsWatch) },
     gpsWatch ? "Ne plus me localiser" : "Me localiser");
   const foundBtn = el("button", { class: "btn", onclick: () => {
     store.data.boxes.push(nb.order); store.save();
     const rb = radar.boxes.find((b) => b.order === nb.order); if (rb) rb.done = true;
-    beep("found"); say(`Boîte ${nb.order} trouvée.`);
+    beep("found"); vibrate([80, 60, 160]); say(`Boîte ${nb.order} trouvée.`);
     renderWalk();
   } }, `Boîte n°${nb.order} trouvée ✓`);
   const list = el("ul", { class: "boxes" }, [...game.boxes].sort((a, b) => a.order - b.order).map((b) =>
@@ -488,46 +538,213 @@ function renderWalk() {
       el("span", { class: "lab" }, store.data.boxes.includes(b.order) ? "trouvée" : b.order === nb.order ? "prochaine" : "à venir"))));
   setSheet("Balade", [
     el("div", { class: "next" }, el("h2", {}, `Boîte n°${nb.order}`), dline),
+    compass,
     nb.hint ? el("p", {}, `Indice : ${nb.hint}`) : null,
     el("div", { class: "row" }, gpsBtn, foundBtn),
     list,
-    el("p", { id: "gps-msg", role: "status" }, gpsWatch ? "" : "Active « Me localiser » pour voir la distance."),
+    el("p", { id: "gps-msg", role: "status" }, gpsWatch ? "" : "Active « Me localiser » pour voir la distance et la direction."),
   ]);
+  updateGuide();
 }
+
+// arrow pointing up, in the signal red (an SVG data image; rotated by the compass)
+const ARROW_SVG = "data:image/svg+xml," + encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'>" +
+  "<polygon fill='#d7263d' points='10,0 18,10 12.5,10 12.5,20 7.5,20 7.5,10 2,10'/></svg>");
+
+const DIRS = ["le nord", "le nord-est", "l'est", "le sud-est", "le sud", "le sud-ouest", "l'ouest", "le nord-ouest"];
+
+function bearing(a, b) {
+  const r = Math.PI / 180, [la1, lo1, la2, lo2] = [a[0] * r, a[1] * r, b[0] * r, b[1] * r];
+  const y = Math.sin(lo2 - lo1) * Math.cos(la2);
+  const x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(lo2 - lo1);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+
+/** Distance, direction arrow and "you are close" alert for the next box. */
+function updateGuide() {
+  const nb = nextBox();
+  if (!nb || !lastFix) return;
+  const d = dist(lastFix, [nb.lat, nb.lon]);
+  const b = bearing(lastFix, [nb.lat, nb.lon]);
+  if ($("next-dist")) $("next-dist").textContent = fmtDist(d);
+  const box = $("compass");
+  if (!box) return;
+  box.hidden = false;
+  // with a compass the arrow points for real; without, the dial is a map with north at the top
+  const rot = heading == null ? b : b - heading;
+  $("compass-arrow").style.transform = `rotate(${rot}deg)`;
+  $("compass-n").style.transform = `rotate(${heading == null ? 0 : -heading}deg)`;
+  const acc = lastAcc ? ` (précision ± ${Math.round(lastAcc)} m)` : "";
+  $("compass-text").textContent = d < 25
+    ? `Tu es tout près : cherche autour de toi${acc}.`
+    : `Vers ${DIRS[Math.round(b / 45) % 8]}${heading == null ? ", nord en haut" : ""}${acc}.`;
+  if (d < 25 && !nearAlerted.has(nb.order)) {
+    nearAlerted.add(nb.order);
+    beep("cross"); vibrate([100, 60, 100, 60, 200]);
+    say(`Tu es à moins de 25 mètres de la boîte ${nb.order}.`);
+  }
+}
+
+function onOrientation(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === "number") h = e.webkitCompassHeading;          // iPhone
+  else if (e.absolute && typeof e.alpha === "number") h = (360 - e.alpha) % 360;        // Android
+  if (h == null) return;
+  heading = (h + (screen.orientation?.angle || 0)) % 360;
+  updateGuide();
+}
+
+async function startCompass() {
+  try {
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === "function" && (await D.requestPermission()) !== "granted") return;
+  } catch { return; }
+  addEventListener("deviceorientationabsolute", onOrientation);
+  addEventListener("deviceorientation", onOrientation);
+}
+
+function stopCompass() {
+  removeEventListener("deviceorientationabsolute", onOrientation);
+  removeEventListener("deviceorientation", onOrientation);
+  heading = null;
+}
+
+/** Keep the screen on while she walks with the GPS on. */
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && "wakeLock" in navigator && document.visibilityState === "visible") {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { wakeLock = null; }
+}
+document.addEventListener("visibilitychange", () => { if (gpsWatch && document.visibilityState === "visible") keepAwake(true); });
 
 function toggleGps() {
   unlockAudio();
   if (gpsWatch) {
     navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; radar.me = null; lastFix = null;
+    stopCompass(); keepAwake(false);
     return renderWalk();
   }
+  startCompass(); // asks the iPhone for the compass now, while the tap still counts as her choice
+  keepAwake(true);
   if (!("geolocation" in navigator)) { $("gps-msg").textContent = "Ce téléphone ne donne pas sa position."; return; }
   let first = true;
   gpsWatch = navigator.geolocation.watchPosition((p) => {
     lastFix = [p.coords.latitude, p.coords.longitude];
+    lastAcc = p.coords.accuracy;
     radar.me = { lat: lastFix[0], lon: lastFix[1], acc: p.coords.accuracy };
     if (first) { first = false; map.flyTo(lastFix, Math.max(map.getZoom(), 16), { duration: reduced ? 0 : 1 }); }
-    const nb = nextBox();
-    if (nb && $("next-dist")) $("next-dist").textContent = fmtDist(dist(lastFix, [nb.lat, nb.lon]));
+    updateGuide();
   }, (err) => {
     const m = $("gps-msg");
     if (m) m.textContent = err.code === 1
       ? "Position refusée. Autorise la localisation pour ce site dans les réglages du navigateur."
       : "Position introuvable pour l'instant. Réessaie à découvert.";
     navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null;
+    stopCompass(); keepAwake(false);
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   renderWalk();
 }
 
-function showFinal() {
-  $("final-msg").textContent = blocks[last()].final_message;
-  showScreen("final", true);
+// The final heart, built like her paper puzzle: 6 polyomino pieces on a 7 x 6 grid.
+// Each letter is one piece; the last one (F, the tip) is the red one.
+const HEART = [
+  ".AA.BB.",
+  "AACCCBB",
+  "ADDCEEB",
+  ".DDDEE.",
+  "..FFF..",
+  "...F...",
+];
+const HEART_ORDER = ["A", "B", "C", "D", "E", "F"];
+
+function walkKm() {
+  const w = blocks[last()]?.walk;
+  if (!w || w.length < 2) return null;
+  let m = 0;
+  for (let k = 1; k < w.length; k++) m += dist(w[k - 1], w[k]);
+  return (m / 1000).toFixed(1).replace(".", ",");
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** The end: a short mission log, the heart assembling piece by piece, then the owner's message.
+ *  The full show plays once; afterwards (reload, "Revoir") everything is shown at once. */
+let finalPlaying = false;
+async function showFinal() {
+  if (finalPlaying) return; // already playing (the walk panel and a reload can both ask for it)
   setSheet("Balade", el("p", {}, "Toutes les boîtes sont trouvées."), { min: true });
+  const log = $("final-log"), heart = $("final-heart"), msg = $("final-msg"), h = $("final-h"), btn = $("final-map");
+  const km = walkKm();
+  const lines = [`> ${game.days.length} transmissions déchiffrées`,
+    `> ${game.boxes.length} boîtes sur ${game.boxes.length} récupérées`,
+    km ? `> balade : ${km} km` : null, "> fin de mission"].filter(Boolean);
+  const text = blocks[last()].final_message || "";
+  // a paper gap only where two different pieces meet, so each piece reads as one solid shape
+  const at = (r, c) => HEART[r]?.[c] ?? ".";
+  const edges = (r, c, p) => [[-1, 0, "0 2px"], [1, 0, "0 -2px"], [0, -1, "2px 0"], [0, 1, "-2px 0"]]
+    .filter(([dr, dc]) => at(r + dr, c + dc) !== p).map(([, , o]) => `inset ${o} 0 0 var(--paper)`).join(",") || "none";
+  heart.replaceChildren(...HEART.flatMap((row, r) => [...row].map((p, c) => p === "." ? null
+    : el("i", { class: `p${p}${p === "F" ? " hot" : ""}`, style: `grid-area:${r + 1}/${c + 1};box-shadow:${edges(r, c, p)}` }))).filter(Boolean));
+  const pieces = (p) => heart.querySelectorAll(`.p${p}`);
+  const full = !store.data.finalSeen && !reduced;
+  log.replaceChildren(); msg.textContent = "";
+  // hidden but keeping their space, so nothing jumps while the end plays
+  h.style.visibility = btn.style.visibility = full ? "hidden" : "";
+  btn.hidden = false; heart.classList.remove("beat");
+  showScreen("final", true);
+  if (!full) {
+    log.append(...lines.map((l) => el("div", {}, l)));
+    heart.querySelectorAll("i").forEach((i) => i.classList.add("in"));
+    heart.classList.add("beat");
+    msg.textContent = text;
+    return;
+  }
+  finalPlaying = true;
+  for (const l of lines) { log.append(el("div", {}, l)); beep("tick"); await wait(520); }
+  await wait(300);
+  for (const p of HEART_ORDER) {
+    pieces(p).forEach((i) => i.classList.add("in"));
+    await wait(520);
+    beep(p === "F" ? "found" : "lock");
+    if (p === "F") vibrate([60, 80, 60, 80, 240]);
+    await wait(p === "F" ? 500 : 220);
+  }
+  heart.classList.add("beat");
+  h.style.visibility = ""; say("Transmission terminée.");
+  await wait(700);
+  for (let i = 1; i <= text.length; i++) {
+    msg.textContent = text.slice(0, i);
+    if (text[i - 1] !== " " && i % 2) beep("tick");
+    await wait(/[.,!?\n]/.test(text[i - 1]) ? 260 : 45);
+  }
+  store.data.finalSeen = true; store.save();
+  await wait(500);
+  btn.hidden = false; btn.style.visibility = "";
+  finalPlaying = false;
 }
 
 // ---------------------------------------------------------------- menu
 
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let installEvt = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
+
+function setupInstall() {
+  if (STANDALONE) { $("install-sec").hidden = true; return; }
+  $("install-sec").hidden = false;
+  $("install-btn").hidden = !installEvt;
+  $("install-how").textContent = installEvt ? ""
+    : IOS ? "Dans Safari : bouton Partager (carré avec une flèche), puis « Sur l'écran d'accueil ». L'app installée ne reprend pas ta progression : recopie d'abord ton code de reprise ci-dessous, puis colle-le dans l'app."
+    : "Dans le menu du navigateur (⋮) : « Ajouter à l'écran d'accueil » ou « Installer l'application ».";
+}
+
 function openMenu() {
+  setupInstall();
   $("sound-btn").textContent = sound.on ? "Son : activé" : "Son : coupé";
   $("sound-btn").setAttribute("aria-pressed", String(sound.on));
   $("resume-out").textContent = encodeResume(store.data);
@@ -547,6 +764,12 @@ function wireSecret() {
 
 function wireMenu() {
   $("menu-btn").onclick = openMenu;
+  $("install-btn").onclick = async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    await installEvt.userChoice.catch(() => null);
+    installEvt = null; setupInstall();
+  };
   $("sound-btn").onclick = () => {
     sound.on = !sound.on; store.data.sound = sound.on; store.save();
     $("sound-btn").textContent = sound.on ? "Son : activé" : "Son : coupé";
@@ -572,7 +795,12 @@ function wireMenu() {
     $("reset-btn").onclick = () => { store.reset(); location.reload(); };
   }
   $("sheet-handle").onclick = () => setMin(!$("sheet").classList.contains("is-min"));
-  $("final-map").onclick = () => { showScreen("final", false); setMin(false); $("sheet-handle").focus(); };
+  $("final-map").onclick = () => {
+    showScreen("final", false);
+    setSheet("Balade", [el("p", {}, "Toutes les boîtes sont trouvées."),
+      el("button", { class: "btn btn--ghost", onclick: showFinal }, "Revoir le message")]);
+    $("sheet-handle").focus();
+  };
 }
 
 // ---------------------------------------------------------------- start
@@ -588,15 +816,20 @@ async function boot() {
     await new Promise((r) => setTimeout(r, 380));
   }
   $("boot-go").hidden = false;
+  $("boot-code").hidden = false;
   showScreen("boot", true); // focus the button now that it is visible
-  await new Promise((r) => { $("boot-go").onclick = r; });
+  const withCode = await new Promise((r) => { $("boot-go").onclick = () => r(false); $("boot-code").onclick = () => r(true); });
   unlockAudio(); beep("ping");
   store.data.booted = true; store.save();
   showScreen("boot", false);
+  if (withCode) { openMenu(); $("resume-in").focus(); }
 }
 
 async function main() {
   if (OWNER_TOOLS) wireSecret();
+  // offline helper (not during automated tests, where it would hide the mocked network)
+  if ("serviceWorker" in navigator && !navigator.webdriver && location.protocol === "https:")
+    navigator.serviceWorker.register("sw.js").catch(() => { /* plays fine without it */ });
   try {
     if (TEST_FILE === "preview") game = JSON.parse(localStorage.getItem(PREVIEW_KEY));
     else game = await (await fetch(DATA_URL, { cache: "no-cache" })).json();

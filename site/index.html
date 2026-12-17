@@ -6,6 +6,12 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#e9e1cc">
 <title>Radar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Radar">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23e9e1cc'/%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%231b1f3a' stroke-width='2'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23d7263d'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/VT323-subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -33,6 +39,7 @@
 <div class="screen" id="boot" hidden role="dialog" aria-modal="true" aria-label="Démarrage du radar">
   <pre class="log" id="boot-log"></pre>
   <button class="btn" id="boot-go" hidden>Allumer le radar</button>
+  <button class="btn btn--ghost btn--small" id="boot-code" hidden>J'ai un code de reprise</button>
 </div>
 
 <div class="screen" id="route" hidden role="dialog" aria-modal="true" aria-labelledby="route-h">
@@ -43,8 +50,10 @@
 </div>
 
 <div class="screen final" id="final" hidden role="dialog" aria-modal="true" aria-labelledby="final-h">
+  <pre class="final__log" id="final-log"></pre>
+  <div class="heart" id="final-heart" aria-hidden="true"></div>
   <h1 id="final-h">Transmission terminée</h1>
-  <p id="final-msg"></p>
+  <p class="final__msg" id="final-msg"></p>
   <button class="btn btn--ghost" id="final-map">Revoir la carte</button>
 </div>
 
@@ -52,6 +61,11 @@
   <h2 id="menu-title">Menu</h2>
   <section>
     <button class="btn btn--ghost" id="sound-btn"></button>
+  </section>
+  <section id="install-sec" hidden>
+    <p>Mettre le radar sur l'écran d'accueil, comme une app :</p>
+    <p id="install-how"></p>
+    <div class="row"><button class="btn btn--small" id="install-btn" hidden>Installer le radar</button></div>
   </section>
   <section>
     <p>Code de reprise : à recopier si tu changes de téléphone ou de navigateur.</p>

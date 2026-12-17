@@ -25,7 +25,8 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent
 SITE = SRC / "site"
 GAME_JS = ["app.js", "audio.js", "crypto.js", "dither.js", "geo.js", "radar.js", "search.js", "state.js", "words.js"]
-COPY = ["index.html", "css/app.css", "css/theme.css", "fonts/VT323-subset.woff2", "fonts/VT323-Regular.ttf",
+COPY = ["index.html", "manifest.webmanifest", "sw.js", "icons/icon-192.png", "icons/icon-512.png",
+        "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "css/app.css", "css/theme.css", "fonts/VT323-subset.woff2", "fonts/VT323-Regular.ttf",
         "fonts/OFL-VT323.txt", "vendor/leaflet.js", "vendor/leaflet.css", "vendor/geographiclib-geodesic.min.js",
         *[f"js/{n}" for n in GAME_JS]]
 SWITCH_ON, SWITCH_OFF = "const OWNER_TOOLS = true;", "const OWNER_TOOLS = false;"
@@ -123,7 +124,7 @@ def main() -> None:
 
     # Safety scan: nothing private may be readable in the folder.
     texts = {p: norm(p.read_text(encoding="utf-8", errors="ignore")) for p in out.rglob("*")
-             if p.is_file() and p.suffix in {".html", ".js", ".css", ".txt"}}
+             if p.is_file() and p.suffix in {".html", ".js", ".css", ".txt", ".webmanifest"}}
     texts[out / "data/game.enc.json"] = norm(" ".join(readable(game)))
     # A word already in the website's own code (e.g. "maison" in a French sentence) reveals nothing.
     def original(p: Path) -> str:

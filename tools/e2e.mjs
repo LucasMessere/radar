@@ -97,7 +97,9 @@ await shot("walk", 6000);
 await page.click("text=Me localiser");
 await shot("walk-gps", 6000);
 for (let b = 0; b < plan.boxes.length; b++) await page.click("text=trouvée ✓");
-await shot("final", 800);
+// the end plays once: log, heart, typed message, then the button appears
+await page.waitForSelector("#final-map", { state: "visible", timeout: 60000 });
+await shot("final", 1800);
 // reload: progress must come back
 await page.reload();
 await page.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
