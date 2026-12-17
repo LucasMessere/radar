@@ -1,0 +1,237 @@
+"""Grids and solutions as SVG files, for the owner to redraw in Adobe Illustrator.
+
+Usage (from the src folder):
+    .venv\\Scripts\\python tools\\make_grids_svg.py <exported-game.json | grids.json> [--out output\\grids-svg]
+
+<exported-game.json> is the package from the settings page's "Export game" button (it must hold the
+puzzles: step 3 "Generate puzzles" done); a grids.json from `python -m generator grids` works too.
+
+For each day, at actual size (20 mm squares):
+  J-6_grid.svg      what she gets: every square and its character (decoys included)
+  J-6_solution.svg  the same grid with the pieces placed: one group per piece (its colour, outline
+                    and symbols), and the 10 squares that stay visible in red
+  pieces.svg        every piece used, with its symbols
+  answers.txt       per day: what the visible squares read, the rule for the photo card, every rule
+                    in force, where each piece goes, and the grid as text
+Each kind of thing is its own named group (layer in Illustrator): squares, characters, pieces...
+Characters are real text in the VT323 font; the pin is a shape; "km" is text in one square.
+These files contain the answers: keep them private.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent
+CELL = 20.0                       # mm
+INK, SIGNAL, PAPER = "#1b1f3a", "#d7263d", "#ffffff"
+TINTS = ["#8ecae6", "#ffb703", "#90be6d", "#f28482", "#cdb4db", "#f4a261", "#a8dadc", "#e9c46a",
+         "#b5e48c", "#ffafcc", "#bde0fe", "#d4a373"]
+SYMBOLS = {"triangle": "▲", "circle": "●", "dash": "—", "cross": "✚", "star": "★"}
+SHAPE_SYMBOLS = {"^": "triangle", "o": "circle", "-": "dash", "+": "cross", "*": "star"}
+# map pin in a 1 x 1 square (same shape as site/js/puzzle/glyphs.js)
+PIN_PATH = "M.5 .87L.29 .52A.235 .235 0 1 1 .71 .52Z M.415 .395a.085 .085 0 1 0 .17 0a.085 .085 0 1 0 -.17 0Z"
+
+
+def fail(msg: str) -> None:
+    sys.exit(f"STOP: {msg}")
+
+
+def load(path: Path) -> list[dict]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    days = (data.get("grids") or {}).get("days") if "grids" in data else data.get("days")
+    if not days or "solution" not in days[0]:
+        fail(f"{path.name} holds no puzzles. On the settings page, step 3: press 'Generate puzzles', then 'Export game'.")
+    return days
+
+
+def piece_library() -> dict:
+    """The settings page's pieces (label + shape), read from site/js/settings.js."""
+    js = (SRC / "site" / "js" / "settings.js").read_text(encoding="utf-8")
+    lib = {}
+    for name, label, shape in re.findall(r'(P\d+): \{ label: "([^"]*)", shape: "([^"]*)" \}', js):
+        lib[name] = {"label": label, "rows": shape.replace("\\n", "\n").split("\n")}
+    return lib
+
+
+def cell_rc(name: str) -> tuple[int, int]:
+    return int(name[1:]) - 1, ord(name[0]) - 65
+
+
+def code(day: dict) -> str:
+    return f"J-{day.get('n', '?')}"
+
+
+def message_text(m: str) -> str:
+    return m.replace("@", " [pin] ", 1)[:-1] + " km" if m.endswith("k") else m.replace("@", " [pin] ", 1)
+
+
+def char_svg(ch: str, x: float, y: float, color: str) -> str:
+    if ch == "@":
+        return (f'<path d="{PIN_PATH}" fill="{color}" fill-rule="evenodd" '
+                f'transform="translate({x + CELL * 0.14:.2f} {y + CELL * 0.1:.2f}) scale({CELL * 0.72:.2f})"/>')
+    if ch == "k":
+        return (f'<text x="{x + CELL / 2:.2f}" y="{y + CELL * 0.66:.2f}" font-family="VT323" font-size="{CELL * 0.46:.2f}" '
+                f'text-anchor="middle" fill="{color}">km</text>')
+    if ch == "■":
+        return ""
+    esc = {"&": "&amp;", "<": "&lt;", ">": "&gt;"}.get(ch, ch)
+    return (f'<text x="{x + CELL / 2:.2f}" y="{y + CELL * 0.75:.2f}" font-family="VT323" font-size="{CELL * 0.72:.2f}" '
+            f'text-anchor="middle" fill="{color}">{esc}</text>')
+
+
+def svg_doc(w_mm: float, h_mm: float, title: str, body: list[str]) -> str:
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{w_mm}mm" height="{h_mm}mm" viewBox="0 0 {w_mm} {h_mm}">\n'
+            f'<title>{title}</title>\n' + "\n".join(body) + "\n</svg>\n")
+
+
+def piece_outline(cells: set[tuple[int, int]], x0=0.0, y0=0.0) -> str:
+    """Boundary of a set of (row, col) cells as one SVG path (every edge not shared with the set)."""
+    segs = []
+    for r, c in cells:
+        x, y = x0 + c * CELL, y0 + r * CELL
+        if (r - 1, c) not in cells: segs.append(f"M{x:.2f} {y:.2f}H{x + CELL:.2f}")
+        if (r + 1, c) not in cells: segs.append(f"M{x:.2f} {y + CELL:.2f}H{x + CELL:.2f}")
+        if (r, c - 1) not in cells: segs.append(f"M{x:.2f} {y:.2f}V{y + CELL:.2f}")
+        if (r, c + 1) not in cells: segs.append(f"M{x + CELL:.2f} {y:.2f}V{y + CELL:.2f}")
+    return "".join(segs)
+
+
+def grid_svgs(day: dict, lib: dict) -> tuple[str, str]:
+    rows, cols, chars = day["rows"], day["cols"], day["chars"]
+    blocked = set(day.get("blocked") or [])
+    holes = set(day["solution"]["holes"])
+    w, h = cols * CELL, rows * CELL
+    cells = {cell_rc(n) for n in chars}
+
+    def squares():
+        out = ['<g id="squares" fill="none" stroke="#1b1f3a" stroke-width="0.4">']
+        for n in sorted(chars):
+            r, c = cell_rc(n)
+            fill = INK if n in blocked else "none"
+            out.append(f'<rect id="sq-{n}" x="{c * CELL}" y="{r * CELL}" width="{CELL}" height="{CELL}" fill="{fill}"/>')
+        out.append("</g>")
+        out.append(f'<g id="outline"><path d="{piece_outline(cells)}" fill="none" stroke="{INK}" stroke-width="1" '
+                   f'stroke-linecap="square"/></g>')
+        return out
+
+    # what she gets
+    body = squares() + ['<g id="characters">']
+    for n, ch in sorted(chars.items()):
+        r, c = cell_rc(n)
+        body.append(char_svg(ch, c * CELL, r * CELL, INK))
+    body.append("</g>")
+    grid = svg_doc(w, h, f"{code(day)} grid", body)
+
+    # the solution
+    body = ['<g id="piece-fills">']
+    for i, p in enumerate(day["solution"]["pieces"]):
+        label = lib.get(p["piece"], {}).get("label", p["piece"])
+        body.append(f'<g id="piece-{p["piece"]}-{label}" fill="{TINTS[i % len(TINTS)]}">')
+        for n in p["cells"]:
+            r, c = cell_rc(n)
+            body.append(f'<rect x="{c * CELL}" y="{r * CELL}" width="{CELL}" height="{CELL}"/>')
+        body.append("</g>")
+    body.append("</g>")
+    body += squares()
+    body.append('<g id="piece-outlines" fill="none" stroke="#1b1f3a" stroke-width="1.2" stroke-linecap="square">')
+    for p in day["solution"]["pieces"]:
+        body.append(f'<path d="{piece_outline({cell_rc(n) for n in p["cells"]})}"/>')
+    body.append("</g>")
+    body.append('<g id="piece-symbols">')
+    for p in day["solution"]["pieces"]:
+        for n, sym in (p.get("symbols") or {}).items():
+            r, c = cell_rc(n)
+            body.append(f'<text x="{c * CELL + CELL / 2:.2f}" y="{r * CELL + CELL * 0.68:.2f}" font-size="{CELL * 0.55:.2f}" '
+                        f'text-anchor="middle" fill="{INK}">{SYMBOLS.get(sym, sym)}</text>')
+    body.append("</g>")
+    body.append('<g id="visible-squares">')
+    for n in day["solution"]["holes"]:
+        r, c = cell_rc(n)
+        body.append(char_svg(chars[n], c * CELL, r * CELL, SIGNAL))
+    body.append("</g>")
+    sol = svg_doc(w, h, f"{code(day)} solution: {message_text(day['message'])}", body)
+    return grid, sol
+
+
+def pieces_svg(names: list[str], lib: dict) -> str:
+    gap, x, y, row_h, width = CELL / 2, 0.0, 0.0, 0.0, 8 * CELL
+    body = []
+    for name in names:
+        shape = lib.get(name)
+        if not shape:
+            continue
+        rows = shape["rows"]
+        pw, ph = max(map(len, rows)) * CELL, len(rows) * CELL
+        if x and x + pw > width:
+            x, y, row_h = 0.0, y + row_h + gap * 2, 0.0
+        cells = {(r, c) for r, line in enumerate(rows) for c, ch in enumerate(line) if ch != "."}
+        body.append(f'<g id="piece-{name}-{shape["label"]}">')
+        for r, c in sorted(cells):
+            body.append(f'<rect x="{x + c * CELL}" y="{y + r * CELL}" width="{CELL}" height="{CELL}" fill="none" '
+                        f'stroke="{INK}" stroke-width="0.4"/>')
+        body.append(f'<path d="{piece_outline(cells, x, y)}" fill="none" stroke="{INK}" stroke-width="1"/>')
+        for r, line in enumerate(rows):
+            for c, ch in enumerate(line):
+                if ch in SHAPE_SYMBOLS:
+                    body.append(f'<text x="{x + c * CELL + CELL / 2:.2f}" y="{y + r * CELL + CELL * 0.68:.2f}" '
+                                f'font-size="{CELL * 0.55:.2f}" text-anchor="middle" fill="{INK}">'
+                                f'{SYMBOLS[SHAPE_SYMBOLS[ch]]}</text>')
+        body.append(f'<text x="{x:.2f}" y="{y + ph + gap * 0.9:.2f}" font-family="VT323" font-size="5" fill="{INK}">'
+                    f'{name} {shape["label"]}</text>')
+        body.append("</g>")
+        x += pw + gap
+        row_h = max(row_h, ph + gap)
+    return svg_doc(width, y + row_h + gap, "Pieces", body)
+
+
+def answers(days: list[dict], lib: dict) -> str:
+    out = ["ANSWERS - keep private", ""]
+    tall = max(days, key=lambda d: d["rows"])
+    out.append(f"Holder: every grid is {days[0]['cols']} squares wide ({days[0]['cols'] * CELL:.0f} mm); tallest grid "
+               f"{tall['rows']} rows ({tall['rows'] * CELL:.0f} mm) on {code(tall)}.")
+    out.append("Squares are named like a chessboard: letter = column (A at the left), number = row (1 at the top).")
+    for d in days:
+        out += ["", "=" * 60, f"{code(d)}   {d['rows']} rows x {d['cols']} columns",
+                f"Visible squares read: {message_text(d['message'])}   ({', '.join(d['solution']['holes'])})",
+                f"Rule for the photo card: {d.get('rule_fr', '')}",
+                "Every rule in force: " + "; ".join(d.get("rules_fr") or []),
+                "Pieces:"]
+        for p in d["solution"]["pieces"]:
+            label = lib.get(p["piece"], {}).get("label", "")
+            out.append(f"  {p['piece']} ({label}): {', '.join(p['cells'])}")
+        if d.get("blocked"):
+            out.append(f"Blocked squares (dark, no piece): {', '.join(d['blocked'])}")
+        out.append("Grid (@ = pin, k = km, blank = no square):")
+        out.append("     " + " ".join(chr(65 + c) for c in range(d["cols"])))
+        for r in range(d["rows"]):
+            line = [d["chars"].get(f"{chr(65 + c)}{r + 1}", " ") for c in range(d["cols"])]
+            out.append(f"  {r + 1:>2} " + " ".join("#" if ch == "■" else ch for ch in line))
+    return "\n".join(out) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("game", type=Path, help="exported game (settings page) or grids.json")
+    ap.add_argument("--out", type=Path, default=SRC / "output" / "grids-svg")
+    a = ap.parse_args()
+    days, lib = load(a.game), piece_library()
+    a.out.mkdir(parents=True, exist_ok=True)
+    used = []
+    for d in days:
+        grid, sol = grid_svgs(d, lib)
+        (a.out / f"{code(d)}_grid.svg").write_text(grid, encoding="utf-8")
+        (a.out / f"{code(d)}_solution.svg").write_text(sol, encoding="utf-8")
+        used += [p for p in d.get("pieces") or [x["piece"] for x in d["solution"]["pieces"]] if p not in used]
+    (a.out / "pieces.svg").write_text(pieces_svg(sorted(used, key=lambda n: int(n[1:])), lib), encoding="utf-8")
+    (a.out / "answers.txt").write_text(answers(days, lib), encoding="utf-8")
+    print(f"Ready: {a.out} ({len(days)} grids + solutions, pieces.svg, answers.txt). Keep them private: they hold the answers.")
+
+
+if __name__ == "__main__":
+    main()

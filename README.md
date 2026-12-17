@@ -85,6 +85,14 @@ her iPad or phone leaves nothing behind for the real game. Drag it onto a **sepa
 (Add new site > Deploy manually, which gives a random xxx.netlify.app address), never onto her real
 address. Delete that site afterwards.
 
+### Grids for Illustrator
+
+`.venv\Scripts\python tools\make_grids_svg.py <the exported file>` writes `output\grids-svg\`: for each
+day `J-6_grid.svg` (what she gets) and `J-6_solution.svg` (pieces placed, the 10 visible squares
+in red), at actual size (20 mm squares), one named group per kind of thing; plus `pieces.svg` and
+`answers.txt` (visible squares, photo-card rule, where each piece goes, holder size). Private: they
+hold the answers.
+
 ## Checks
 
 `.venv\Scripts\python -m pytest -q` runs the automatic tests (solver, geometry, encryption).
