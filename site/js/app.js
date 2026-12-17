@@ -632,21 +632,23 @@ async function showKey(animate) {
 }
 
 // ---------------------------------------------------------------- phone
-// Days 1 to 6 happen on the tablet. The phone shows the countdown to the last piece; then it
-// takes the key from the tablet and guides the walk.
+// Every day is solved on the tablet. The phone shows the countdown to the next sealed envelope;
+// once the last one is open, it takes the key from the tablet and guides the walk.
 
 function renderPhone() {
   hud();
-  const target = game.days[last()].date;
-  const open = !game.date_lock || Date.now() >= openTime(target);
+  // the next sealed envelope still to open; once the last one is open, only the button stays
+  const k = game.date_lock ? game.days.findIndex((d) => Date.now() < openTime(d.date)) : -1;
+  const d = game.days[k];
   setSheet("Liaison mobile", [
-    el("div", { class: "countdown" },
-      el("p", {}, open ? "Dernière pièce du puzzle reçue." : `Dernière pièce du puzzle : le ${fmtDate(target)} ${hourText()}`),
-      open ? null : el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtHours(target))),
-    el("button", { class: "btn btn--big", disabled: !open, onclick: renderKeyForm }, "Utiliser une trace"),
+    k < 0 ? null : el("div", { class: "countdown" },
+      el("p", {}, `Prochain pli scellé : ${code(k)}, le ${fmtDate(d.date)} ${hourText()}`),
+      el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtHours(d.date)),
+      el("p", { class: "hint" }, "Contenu : une grille codée, le cliché d'un lieu, peut-être une nouvelle consigne.")),
+    el("button", { class: "btn btn--big", disabled: k >= 0, onclick: renderKeyForm }, "Utiliser une trace"),
   ]);
   setMin(false);
-  watchClock(open ? null : target, renderPhone, fmtHours);
+  watchClock(k < 0 ? null : d.date, renderPhone, fmtHours);
 }
 
 function renderKeyForm() {
