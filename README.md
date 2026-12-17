@@ -75,6 +75,15 @@ Her copy goes on a separate website that holds only what she needs.
 3. Drag the `output\netlify` folder onto Netlify (your site > Deploys > drag and drop).
 4. Check: `node tools\netlify-check.mjs <address of her site>`.
 
+### Dress rehearsal (the real game, before her)
+
+`.venv\Scripts\python tools\make_netlify.py <the exported file> --rehearsal --start 20:00 --every 20m`
+builds `output\netlify-rehearsal\`: exactly her copy, but the envelopes open at 20:00, 20:20, 20:40...
+instead of 7-13 January (`--start` defaults to 10 minutes from now, `--every` to 20m; `1d` gives
+one a day). It keeps its own progress, so playing it on her iPad or phone leaves nothing behind
+for the real game. Drag it onto a **separate** Netlify site (Add new site > Deploy manually, which
+gives a random xxx.netlify.app address), never onto her real address. Delete that site afterwards.
+
 ## Checks
 
 `.venv\Scripts\python -m pytest -q` runs the automatic tests (solver, geometry, encryption).

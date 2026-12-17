@@ -89,8 +89,13 @@ function scramble(node, finalText, ms = 700, chars = "0123456789-.JX#%") {
   requestAnimationFrame(step);
 }
 
-/** When day `iso` opens: that date at the daily opening hour (midnight unless the game says otherwise). */
+/** When day `iso` opens: that date at the daily opening hour (midnight unless the game says otherwise).
+ *  A rehearsal build gives a full local time instead ("2026-12-18T20:20"), so the week runs in an evening. */
 function openTime(iso) {
+  if (iso.includes("T")) {
+    const [y, m, d, h, mi] = iso.split(/[-T:]/).map(Number);
+    return new Date(y, m - 1, d, h, mi || 0).getTime();
+  }
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d, game.unlock_hour || 0).getTime();
 }
@@ -1051,7 +1056,9 @@ async function main() {
     return;
   }
   // a forced phone view keeps its own progress, so the owner can test both sides in one browser
-  store = new Store(TEST ? `radar.${TEST_FILE}${DEVICE === "phone" ? ".phone" : ""}.v1` : "radar.v1", game.days.length);
+  // a rehearsal build keeps its own progress, so nothing carries over into the real game on the same device
+  store = new Store(TEST ? `radar.${TEST_FILE}${DEVICE === "phone" ? ".phone" : ""}.v1` : game.rehearsal ? "radar.rehearsal.v1" : "radar.v1",
+    game.days.length);
   sound.on = store.data.sound !== false;
   if (TEST) $("hud-test").hidden = false;
   if (store.data.palette) setPalette(store.data.palette);

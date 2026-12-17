@@ -10,6 +10,15 @@ The folder holds only what she needs to play: the game page, its styles, scripts
 library and the encrypted game. Left out: the settings page, the puzzle generator, the test
 games, the test modes (?test=...) and the hidden door to the settings page.
 Then drag the folder onto Netlify (Sites > your site > Deploys > "drag and drop").
+
+Rehearsal (the owner plays the REAL game before her, on their own devices):
+    .venv\\Scripts\\python tools\\make_netlify.py <exported-game.json> --rehearsal [--start 20:00] [--every 20m]
+
+Same folder, same game, but the envelopes open on a quick schedule instead of 7-13 January:
+the first at --start (default: in 10 minutes; "HH:MM" today or "YYYY-MM-DD HH:MM"), then one every
+--every (default 20m; also e.g. 5m, 1h, 1d). Its progress is kept apart from the real game, so
+playing it on her devices leaves nothing behind. Put it on a SEPARATE Netlify site (another
+xxx.netlify.app address), never on her real address. Output: output/netlify-rehearsal.
 """
 
 from __future__ import annotations
@@ -20,6 +29,7 @@ import re
 import shutil
 import sys
 import unicodedata
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent
@@ -94,18 +104,56 @@ def secrets_from(export: dict | None) -> list[str]:
     return out
 
 
+def parse_start(text: str | None) -> datetime:
+    now = datetime.now().replace(second=0, microsecond=0)
+    if not text:
+        t = now + timedelta(minutes=10)
+        return t + timedelta(minutes=-t.minute % 5)  # round up to the next 5 minutes
+    for fmt in ("%Y-%m-%d %H:%M", "%H:%M"):
+        try:
+            t = datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+        return t if fmt != "%H:%M" else now.replace(hour=t.hour, minute=t.minute)
+    fail(f"--start '{text}': write it as HH:MM (today) or YYYY-MM-DD HH:MM.")
+
+
+def parse_every(text: str) -> timedelta:
+    m = re.fullmatch(r"(\d+)\s*([mhd])", text.strip().lower())
+    if not m or int(m.group(1)) == 0:
+        fail(f"--every '{text}': write it like 5m, 20m, 1h or 1d.")
+    return timedelta(**{{"m": "minutes", "h": "hours", "d": "days"}[m.group(2)]: int(m.group(1))})
+
+
+def rehearse(game: dict, start: datetime, every: timedelta) -> None:
+    """Move the opening times onto a quick schedule and give the game its own progress slot."""
+    game["rehearsal"] = True
+    print("Rehearsal schedule (your computer's time):")
+    for k, d in enumerate(game["days"]):
+        t = start + k * every
+        d["date"] = t.strftime("%Y-%m-%dT%H:%M")
+        print(f"  J-{d.get('n', 6 - k)}  opens {t.strftime('%a %d %b %H:%M')}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("game", type=Path, help="exported game (settings page) or game.enc.json")
-    ap.add_argument("--out", type=Path, default=SRC / "output" / "netlify")
+    ap.add_argument("--out", type=Path, help="output folder (default output/netlify, or output/netlify-rehearsal)")
     ap.add_argument("--allow-test", action="store_true", help="(for tests only) accept a test game")
+    ap.add_argument("--rehearsal", action="store_true", help="quick schedule for the owner's dress rehearsal")
+    ap.add_argument("--start", help="rehearsal: first envelope, HH:MM or YYYY-MM-DD HH:MM (default: in 10 minutes)")
+    ap.add_argument("--every", default="20m", help="rehearsal: time between envelopes (default 20m)")
     a = ap.parse_args()
 
     game, export = load_game(a.game)
     if not a.allow_test:
         check_game(game)
+    if a.rehearsal:
+        rehearse(game, parse_start(a.start), parse_every(a.every))
+    elif a.start:
+        fail("--start only works with --rehearsal.")
 
-    out = a.out
+    out = a.out or SRC / "output" / ("netlify-rehearsal" if a.rehearsal else "netlify")
     if out.exists():
         shutil.rmtree(out)
     for rel in COPY:
@@ -142,7 +190,10 @@ def main() -> None:
     n = sum(1 for p in out.rglob("*") if p.is_file())
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1024
     print(f"Ready: {out} ({n} files, {size:.0f} KB). Safety scan passed.")
-    print("Next: drag this folder onto Netlify (your site > Deploys > drag and drop).")
+    if a.rehearsal:
+        print("REHEARSAL copy: drag it onto a SEPARATE Netlify site, never her real address.")
+    else:
+        print("Next: drag this folder onto Netlify (your site > Deploys > drag and drop).")
 
 
 if __name__ == "__main__":
