@@ -12,7 +12,8 @@ page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(base + q);
 await page.waitForFunction(() => navigator.serviceWorker?.controller || null, null, { timeout: 30000 }).catch(() => null);
 const controlled = await page.evaluate(() => !!navigator.serviceWorker.controller);
-if (!controlled) { await page.reload(); await page.waitForTimeout(2000); }
+// one more visit while online, so every file has passed through the helper once
+await page.reload(); await page.waitForTimeout(3000);
 const manifest = await page.evaluate(async () => (await fetch("manifest.webmanifest")).ok);
 await ctx.setOffline(true);
 await page.reload();
