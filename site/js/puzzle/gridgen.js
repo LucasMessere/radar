@@ -124,11 +124,14 @@ function countSolutions(grid, pieces, message, chars, cons, allowFlip, formatRul
   return pr.solve({ cap: COUNT_CAP, nodeLimit: 3_000_000 });
 }
 
-function uniqueRules(sols, target, names, rng, allowed = null) {
+// variety: a rule type already used on an earlier day counts as a little less nice
+const prefOf = (type, used) => PREFERENCE[type] + (used?.has(type) ? 1.5 : 0);
+
+function uniqueRules(sols, target, names, rng, allowed = null, used = null) {
   const scored = [];
   for (const c of candidates(target, names)) {
     if (allowed && !allowed.has(c.type)) continue;
-    if (sols.filter((s) => check(c, s)).length === 1) scored.push([PREFERENCE[c.type], rng.random(), c]);
+    if (sols.filter((s) => check(c, s)).length === 1) scored.push([prefOf(c.type, used), rng.random(), c]);
   }
   scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return scored.map((t) => t[2]);
@@ -167,6 +170,7 @@ export function generateDay(o) {
   const { dayId, pieces, message, pattern, prev, rng, style = "mixed", allowFlip = false,
           formatRule = true, attempts = 1500, pool = 6, minDifficulty = 0, minCounts, minDims = [3, 3],
           auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", cols = null, log = () => {} } = o;
+  const used = new Set(prev.map((c) => c.type));
   const imposed = o.imposed == null ? [] : [].concat(o.imposed);
   const H = message.length;
   // blocked squares: no piece may cover them, so they stay visible (they carry no character)
@@ -193,7 +197,7 @@ export function generateDay(o) {
     if (imposed.length) {
       rule = imposed[0]; extras = imposed.slice(1); alts = [];
       if (sols.length > 1) {
-        const fixes = uniqueRules(sols, target, names, rng, allowed);
+        const fixes = uniqueRules(sols, target, names, rng, allowed, used);
         lastReason = `your rules leave ${sols.length} solutions`;
         if (!fixes.length) continue;
         if (!auto) { if (!notEnough || sols.length < notEnough[0]) notEnough = [sols.length, fixes]; continue; }
@@ -201,7 +205,7 @@ export function generateDay(o) {
       }
     } else {
       if (sols.length < 2) { lastReason = "already unique without a new rule"; continue; }
-      const scored = uniqueRules(sols, target, names, rng, allowed);
+      const scored = uniqueRules(sols, target, names, rng, allowed, used);
       if (!scored.length) { lastReason = `${sols.length} solutions and no single new rule makes it unique`; continue; }
       rule = scored[0]; alts = scored.slice(1);
     }
@@ -231,7 +235,7 @@ export function generateDay(o) {
   }
   // nicest rule type first; then by the level asked: easier = easiest grid found,
   // normal = middle one (at least yesterday's difficulty when possible), harder = hardest
-  const pref = (d) => PREFERENCE[d.constraint.type];
+  const pref = (d) => prefOf(d.constraint.type, used);
   const top = found.filter((d) => pref(d) === Math.min(...found.map(pref)));
   top.sort((a, b) => a.difficulty - b.difficulty);
   let best;

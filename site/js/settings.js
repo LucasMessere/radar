@@ -26,7 +26,7 @@ const PIECE_LIB = {
   P9: { label: "V", shape: "X..\nX..\nXX-" }, P10: { label: "Z", shape: "XX.\n.+.\n.XX" },
   P11: { label: "O", shape: "XX\nX*" }, P12: { label: "W", shape: "^..\nXX.\n.XX" },
 };
-const SCHEDULE = { j6: 3, j5: 4, j4: 4, j3: 5, j2: 6, j1: 7, j0: 8 };
+const SCHEDULE = { j6: 3, j5: 4, j4: 5, j3: 6, j2: 7, j1: 8, j0: 9 };  // one new piece a day
 const MAX_BOXES = 3;    // 6 places, at least 2 per box   // pieces P1..Pn each day
 const TINTS = ["#8ecae6", "#ffb703", "#90be6d", "#f28482", "#cdb4db", "#f4a261", "#a8dadc", "#e9c46a"];
 
@@ -370,8 +370,12 @@ async function computeWalk() {
 
 // rules the owner can add for a day (rows and columns first, as on the photo cards)
 const RULE_TYPES = { col_has: "{s} in column", row_has: "{s} in row", col_not: "no {s} in column",
-                     row_not: "no {s} in row", cell_is: "{s} on square" };
-const ROWCOL = ["col_has", "row_has", "col_not", "row_not"];
+                     row_not: "no {s} in row", cell_is: "{s} on square",
+                     row_pieces: "number of pieces in a row", col_pieces: "number of pieces in a column",
+                     pieces_touch: "a piece touches another", pieces_apart: "a piece does not touch another" };
+const ROWCOL = ["col_has", "row_has", "col_not", "row_not", "row_pieces", "col_pieces"];
+// one new piece every day: 3 on the first day, then one more each day
+const SCHEDULE_ONE_A_DAY = { j6: 3, j5: 4, j4: 5, j3: 6, j2: 7, j1: 8, j0: 9 };
 const SYMBOL_EN = { triangle: "▲ triangle", circle: "● circle", dash: "— dash", cross: "✚ cross", star: "★ star" };
 const libPiece = (n) => parsePiece(n, PIECE_LIB[n].shape, PIECE_LIB[n].label);
 const symbolsOf = (names) => [...new Set(names.flatMap((n) => libPiece(n).shape.symbols.map((s) => s[2])))];
@@ -420,15 +424,37 @@ function ruleForm(k, done) {
   const type = el("select", { id: `${uid}-t` }, Object.entries(RULE_TYPES).map(([t, txt]) => el("option", { value: t }, txt.replace("{s} ", "symbol ").replace("{s}", "symbol"))));
   const sym = el("select", { id: `${uid}-s` }, syms.map((s) => el("option", { value: s }, SYMBOL_EN[s] || s)));
   const where = el("input", { id: `${uid}-w`, autocomplete: "off", autocapitalize: "characters", placeholder: "B" });
+  const count = el("input", { id: `${uid}-n`, inputmode: "numeric", autocomplete: "off", placeholder: "3" });
+  const pieceSel = (sfx) => el("select", { id: `${uid}-${sfx}` }, state.pieces[id].map((n) => el("option", { value: n }, `${PIECE_LIB[n].label} (${n})`)));
+  const pa = pieceSel("pa"), pb = pieceSel("pb");
+  if (pb.options.length > 1) pb.selectedIndex = 1;
   const msg = el("p", { class: "err", role: "status" });
-  const hintFor = () => { where.placeholder = { col_has: "B", col_not: "B", row_has: "3", row_not: "3", cell_is: "C2" }[type.value]; };
-  type.onchange = hintFor; hintFor();
+  const fSym = el("div", {}, el("label", { class: "lbl", for: `${uid}-s` }, "Symbol"), sym);
+  const fWhere = el("div", {}, el("label", { class: "lbl", for: `${uid}-w` }, "Column, row or square"), where);
+  const fCount = el("div", {}, el("label", { class: "lbl", for: `${uid}-n` }, "How many pieces"), count);
+  const fPa = el("div", {}, el("label", { class: "lbl", for: `${uid}-pa` }, "Piece"), pa);
+  const fPb = el("div", {}, el("label", { class: "lbl", for: `${uid}-pb` }, "Other piece"), pb);
+  const hintFor = () => {
+    const t = type.value, pieces = t.startsWith("pieces_"), counts = t.endsWith("_pieces");
+    where.placeholder = { col_has: "B", col_not: "B", row_has: "3", row_not: "3", cell_is: "C2", row_pieces: "3", col_pieces: "B" }[t] || "";
+    fSym.hidden = pieces || counts; fWhere.hidden = pieces; fCount.hidden = !counts; fPa.hidden = fPb.hidden = !pieces;
+  };
+  type.onchange = hintFor;
   const add = () => {
-    const t = type.value, v = where.value.trim().toUpperCase();
+    const t = type.value, v = where.value.trim().toUpperCase(), n = Number(count.value);
     let rule = null;
-    if (t.startsWith("col") && /^[A-I]$/.test(v)) rule = { type: t, symbol: sym.value, col: v };
-    if (t.startsWith("row") && /^(1[0-2]|[1-9])$/.test(v)) rule = { type: t, symbol: sym.value, row: Number(v) };
-    if (t === "cell_is" && /^[A-I](1[0-2]|[1-9])$/.test(v)) rule = { type: t, symbol: sym.value, cell: v };
+    if (t === "row_pieces" || t === "col_pieces") {
+      if (!(n >= 1 && n <= 12)) { msg.textContent = "Write how many pieces, 1 to 12."; count.focus(); return; }
+      if (t === "col_pieces" && /^[A-I]$/.test(v)) rule = { type: t, col: v, n };
+      if (t === "row_pieces" && /^(1[0-2]|[1-9])$/.test(v)) rule = { type: t, row: Number(v), n };
+    } else if (t.startsWith("pieces_")) {
+      if (pa.value === pb.value) { msg.textContent = "Pick two different pieces."; return; }
+      rule = { type: t, piece: pa.value, piece2: pb.value };
+    } else {
+      if (t.startsWith("col") && /^[A-I]$/.test(v)) rule = { type: t, symbol: sym.value, col: v };
+      if (t.startsWith("row") && /^(1[0-2]|[1-9])$/.test(v)) rule = { type: t, symbol: sym.value, row: Number(v) };
+      if (t === "cell_is" && /^[A-I](1[0-2]|[1-9])$/.test(v)) rule = { type: t, symbol: sym.value, cell: v };
+    }
     if (!rule) {
       msg.textContent = t.startsWith("col") ? "Write a column letter, A to I." : t.startsWith("row") ? "Write a row number, 1 to 12." : "Write a square like C2.";
       where.setAttribute("aria-invalid", "true"); where.focus(); return;
@@ -437,10 +463,10 @@ function ruleForm(k, done) {
     save(); done();
   };
   where.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  hintFor();
   return el("div", { class: "ruleform" },
     el("label", { class: "lbl", for: `${uid}-t` }, "Rule"), type,
-    el("div", { class: "two" }, el("div", {}, el("label", { class: "lbl", for: `${uid}-s` }, "Symbol"), sym),
-      el("div", {}, el("label", { class: "lbl", for: `${uid}-w` }, "Column, row or square"), where)),
+    el("div", { class: "two" }, fSym, fWhere, fCount, fPa, fPb),
     msg,
     el("div", { class: "row" }, el("button", { class: "btn btn--small", type: "button", onclick: add }, "Add this rule"),
       el("button", { class: "btn btn--small btn--ghost", type: "button", onclick: () => done() }, "Cancel")));
@@ -740,6 +766,12 @@ function start() {
   for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => show(b.dataset.go);
   $("start-date").onchange = (e) => { state.start_date = e.target.value || "2027-01-07"; save(); renderPlaces(); };
   $("open-time").onchange = (e) => { state.unlock_hour = Number(String(e.target.value || "12").slice(0, 2)); save(); };
+  $("one-a-day").onclick = () => {
+    const lib = Object.keys(PIECE_LIB);
+    for (const id of ALL_IDS) state.pieces[id] = lib.slice(0, SCHEDULE_ONE_A_DAY[id]);
+    save(); renderPuzzles();
+    $("one-a-day-msg").textContent = "Done: 3 pieces on J-6, then one new piece every day (9 on J-0). Press “Generate puzzles”.";
+  };
   $("grid-cols").onchange = (e) => { state.grid_cols = Number(e.target.value); save(); renderPuzzles(); };
   $("final-message").oninput = (e) => { state.final_message = e.target.value; save(); };
   $("best-pairing").onclick = () => {

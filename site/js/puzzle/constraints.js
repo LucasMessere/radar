@@ -53,6 +53,11 @@ export const CHECKS = {
   piece_touches_edge: (c, s) => s.pieceCells(c.piece).some((k) => s.grid.isEdge(k)),
   piece_not_edge: (c, s) => !s.pieceCells(c.piece).some((k) => s.grid.isEdge(k)),
   cell_visible: (c, s) => s.holeSet.has(parseCellName(c.cell)),
+  // how many different pieces cover at least one square of that row / column
+  row_pieces: (c, s) => s.placements.filter((p) => p.cells.some((k) => rowOf(k) === c.row - 1)).length === c.n,
+  col_pieces: (c, s) => s.placements.filter((p) => p.cells.some((k) => colOf(k) === colIdx(c))).length === c.n,
+  pieces_touch: (c, s) => adjacent(s.pieceCells(c.piece), s.pieceCells(c.piece2)),
+  pieces_apart: (c, s) => !adjacent(s.pieceCells(c.piece), s.pieceCells(c.piece2)),
 };
 
 export function check(c, sol) {
@@ -63,8 +68,9 @@ export function check(c, sol) {
 export const checkAll = (cs, sol) => cs.every((c) => check(c, sol));
 
 // Preference when several rules work: symbol rules first, "cell stays visible" last (gives a lot away).
-export const PREFERENCE = { col_has: 0, row_has: 0, same_row: 1, same_col: 1, adjacent: 1, col_not: 2, row_not: 2,
-  not_adjacent: 2, cell_is: 3, piece_not_edge: 3, piece_touches_edge: 3, cell_visible: 5 };
+export const PREFERENCE = { col_has: 0, row_has: 0, row_pieces: 0, col_pieces: 0, same_row: 1, same_col: 1, adjacent: 1,
+  pieces_touch: 1, col_not: 2, row_not: 2, not_adjacent: 2, pieces_apart: 2, cell_is: 3, piece_not_edge: 3,
+  piece_touches_edge: 3, cell_visible: 5 };
 
 /** Every rule that is TRUE for this solution (the day's rule is picked among them). */
 export function candidates(sol, pieceNames) {
@@ -89,6 +95,20 @@ export function candidates(sol, pieceNames) {
     const c = { type: t, piece: name };
     if (check(c, sol)) out.push(c);
   }
+  for (let r = 0; r < g.rows; r++) {
+    const n = sol.placements.filter((p) => p.cells.some((k) => rowOf(k) === r)).length;
+    if (n) out.push({ type: "row_pieces", row: r + 1, n });
+  }
+  for (let k = 0; k < g.cols; k++) {
+    const n = sol.placements.filter((p) => p.cells.some((x) => colOf(x) === k)).length;
+    if (n) out.push({ type: "col_pieces", col: colLetter(k), n });
+  }
+  pieceNames.forEach((a, i) => pieceNames.slice(i + 1).forEach((b) => {
+    for (const t of ["pieces_touch", "pieces_apart"]) {
+      const c = { type: t, piece: a, piece2: b };
+      if (check(c, sol)) out.push(c);
+    }
+  }));
   for (const k of sol.holes) out.push({ type: "cell_visible", cell: cellName(k) });
   return out;
 }
@@ -96,7 +116,7 @@ export function candidates(sol, pieceNames) {
 /** The rule as written on the photo card (French, for the player). */
 export function textFr(c, labels = {}) {
   const a = SYMBOL_FR[c.symbol] || "", b = SYMBOL_FR[c.symbol2] || "", g = SYMBOL_GLYPHS[c.symbol] || "";
-  const piece = labels[c.piece] || c.piece || "";
+  const piece = labels[c.piece] || c.piece || "", piece2 = labels[c.piece2] || c.piece2 || "";
   return ({
     col_has: `${g} en colonne ${c.col}`, row_has: `${g} en ligne ${c.row}`,
     col_not: `pas de ${g} en colonne ${c.col}`, row_not: `pas de ${g} en ligne ${c.row}`,
@@ -104,5 +124,7 @@ export function textFr(c, labels = {}) {
     same_row: `${a} et ${b} sont sur la même ligne`, same_col: `${a} et ${b} sont dans la même colonne`,
     piece_touches_edge: `la pièce ${piece} touche le bord`, piece_not_edge: `la pièce ${piece} ne touche pas le bord`,
     cell_visible: `la case ${c.cell} reste visible`,
+    row_pieces: `${c.n} pièce${c.n > 1 ? "s" : ""} en ligne ${c.row}`, col_pieces: `${c.n} pièce${c.n > 1 ? "s" : ""} en colonne ${c.col}`,
+    pieces_touch: `la pièce ${piece} touche la pièce ${piece2}`, pieces_apart: `la pièce ${piece} ne touche pas la pièce ${piece2}`,
   })[c.type] || JSON.stringify(c);
 }

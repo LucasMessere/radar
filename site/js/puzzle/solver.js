@@ -50,7 +50,9 @@ export class Problem {
     for (const c of this.constraints) {
       if (STATIC.has(c.type)) continue;
       let need;
-      if (c.type.startsWith("piece_")) need = this.kindNames.map((n, k) => (n.includes(c.piece) ? k : -1)).filter((k) => k >= 0);
+      if (c.type.startsWith("piece_") || c.type.startsWith("pieces_")) {
+        need = this.kindNames.map((n, k) => (n.includes(c.piece) || n.includes(c.piece2) ? k : -1)).filter((k) => k >= 0);
+      } else if (c.type === "row_pieces" || c.type === "col_pieces") continue;  // checked on the full solution
       else {
         const syms = [c.symbol, c.symbol2].filter(Boolean);
         need = kindSyms.map((ks, k) => (syms.some((s) => ks.has(s)) ? k : -1)).filter((k) => k >= 0);

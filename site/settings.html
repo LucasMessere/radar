@@ -102,7 +102,11 @@
   <!-- 3 PUZZLES -->
   <section class="tab" id="tab-puzzles" hidden>
     <p class="lead">One grid per day. Once the pieces are placed, only 10 squares stay visible: J, -, the day, a pin, the distance in 5 squares and km. The grid also holds extra J, -, pins, dots and km squares that the pieces hide. Each day adds a rule (drawn on the photo card) so there is only one solution. Pieces only ever add up: a piece given one day stays in every later grid.</p>
-    <label class="check"><input type="checkbox" id="rows-cols"> Rules the generator picks: rows and columns only</label>
+    <label class="check"><input type="checkbox" id="rows-cols"> Rules the generator picks: rows and columns only (symbols or number of pieces in a row or column)</label>
+    <div class="row">
+      <button class="btn btn--small btn--ghost" id="one-a-day" type="button">One new piece every day</button>
+      <span class="hint" id="one-a-day-msg" role="status"></span>
+    </div>
     <div class="row">
       <label class="lbl lbl--inline" for="grid-cols">Grid width</label>
       <select id="grid-cols"></select>
