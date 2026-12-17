@@ -59,11 +59,14 @@ def test_constraints_filter():
 
 
 def test_message_format():
+    # always 7 squares: J-n + the radius in 4 squares (as precise as they allow)
     assert format_message(4, 12.4) == "J-412.4"
-    assert format_message(4, 7.31) == "J-407.3"
-    assert format_message(2, 117.66, 3) == "J-2117.7"
+    assert format_message(4, 7.314) == "J-47.31"
+    assert format_message(0, 1.3) == "J-01.30"
+    assert format_message(2, 117.66) == "J-20118"
+    assert format_message(6, 309.4) == "J-60309"
     with pytest.raises(ValueError):
-        format_message(1, 123.4, 2)
+        format_message(1, 12345.0)
     pat = message_pattern("J-412.4")
     assert pat[2] == {"4"} and "7" in pat[3] and pat[5] == {"."}
 
@@ -105,8 +108,8 @@ def test_rule_texts():
 def test_custom_message_format():
     from generator.gridgen import format_message_pattern
     msg, pat = format_message_pattern(3, 8.25, 2, "{r}J{n}")
-    assert msg == "08.2J3" or msg == "08.3J3"
-    assert pat[0] == set("0123456789") and pat[2] == {"."} and pat[4] == {"J"} and pat[5] == {"3"}
+    assert msg == "8.25J3"
+    assert pat[0] == set("0123456789") and pat[1] == {"."} and pat[4] == {"J"} and pat[5] == {"3"}
     with pytest.raises(ValueError):
         format_message_pattern(3, 8.2, 2, "J-{n}")          # no radius
     with pytest.raises(ValueError):

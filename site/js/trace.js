@@ -3,8 +3,10 @@
 // it looks random and every character depends on the ones before it, plus a check so a typo
 // is caught. It is not the real lock: the walk only opens if the radii decrypt day 7.
 
+import { radiusCode, radiusFromCode } from "./radius.js";
+
 const ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32: no I, L, O, U
-const VERSION = 7;
+const VERSION = 8; // 8: radii as in radius.js (4-square precision)
 
 function keystream(n) {
   let s = 0x2f6b9a1d;
@@ -22,11 +24,11 @@ function check16(bytes) {
   return [h >> 8, h & 0xff];
 }
 
-/** radii: ["12.4", "3.0", ...] -> "7KQ2-XH9M-..." (groups of 4). */
+/** radii: ["12.4", "1.35", "310", ...] -> "7KQ2-XH9M-..." (groups of 4). */
 export function encodeTrace(radii) {
   const body = [VERSION];
   for (const r of radii) {
-    const v = Math.round(Number(r) * 10);
+    const v = radiusCode(r);
     body.push(v >> 8, v & 0xff);
   }
   const plain = [...check16(body), ...body];
@@ -65,7 +67,7 @@ export function decodeTrace(code, nDays) {
   for (let i = 0; i < nDays; i++) {
     const v = (body[1 + 2 * i] << 8) | body[2 + 2 * i];
     if (!v) return null;
-    radii.push((v / 10).toFixed(1));
+    radii.push(radiusFromCode(v));
   }
   return radii;
 }

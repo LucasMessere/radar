@@ -108,7 +108,7 @@ export function openPlay(day, k, lib, onSolved) {
     const read = holes.map((c) => chars.get(c)).join("");
     if (broken.length) { status.textContent = `All pieces placed, but this rule is broken: ${textFr(broken[0], labels)}.`; return; }
     const prefix = day.message.slice(0, 3);
-    if (!read.startsWith(prefix) || !/^J-\d\d+\.\d$/.test(read)) {
+    if (!read.startsWith(prefix) || !/^J-\d(\d\.\d\d|\d\d\.\d|\d{4})$/.test(read)) {
       status.textContent = `All rules hold, but the visible squares read “${read}”: they should read ${prefix} then a radius.`;
       return;
     }

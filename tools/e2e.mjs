@@ -3,6 +3,7 @@
 // The place search (Nominatim) is mocked so tests never hit the real service.
 import { chromium } from "playwright-core";
 import { readFileSync, mkdirSync } from "node:fs";
+import { radiusText } from "../site/js/radius.js";
 
 const out = process.argv[2] || "e2e-shots";
 const base = process.argv[3] || "http://127.0.0.1:8765/";
@@ -47,7 +48,8 @@ const step = async (k, { wrongRadius, wrongPlace, shots } = {}) => {
     await page.waitForSelector(".sys--bad");
     if (shots) await shot("signal-brouille", 900);
   }
-  await page.fill("#radius", answers[k].radius.replace(".", ","));
+  // typed exactly as the grid shows it (4 squares: "0118", "2,00"), like she will
+  await page.fill("#radius", radiusText(Number(answers[k].radius)).replace(".", ","));
   await page.click("text=Déchiffrer");
   await page.waitForSelector("#place", { timeout: 20000 });
   if (shots) await shot("decoded", 1000);

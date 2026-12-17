@@ -3,14 +3,7 @@
 
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-/** "12,4" / "012.4" / " 12.40 " -> "12.4". Returns null if it is not a number. */
-export function normRadius(input) {
-  const s = String(input).trim().replace(",", ".").replace(/\s+/g, "");
-  if (!/^\d{1,4}(\.\d{0,3})?$/.test(s)) return null;
-  const v = Number(s);
-  if (!isFinite(v) || v <= 0) return null;
-  return (Math.round(v * 10) / 10).toFixed(1);
-}
+export { normRadius } from "./radius.js";
 
 /** Password of day k (0-based). The last day uses every radius. */
 export function dayPassword(k, radii, nDays) {

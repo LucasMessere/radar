@@ -1,6 +1,8 @@
 // Progress kept in localStorage, plus a resume code she can paste in another browser.
 // The code holds the radii she entered (her own progress), places found, boxes found.
 
+import { radiusCode, radiusFromCode } from "./radius.js";
+
 const ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32
 
 export class Store {
@@ -32,9 +34,9 @@ function checksum(bytes) {
 }
 
 export function encodeResume(d) {
-  const bytes = [1];
+  const bytes = [2]; // 2: radii as in radius.js
   for (const r of d.radii) {
-    const v = r ? Math.round(Number(r) * 10) : 0;
+    const v = radiusCode(r);
     bytes.push(v >> 8, v & 0xff);
   }
   let f = 0;
@@ -64,13 +66,13 @@ export function decodeResume(code, nDays) {
     if (bits >= 8) { bytes.push((acc >> (bits - 8)) & 0xff); bits -= 8; }
   }
   const len = 1 + nDays * 2 + 4;
-  if (bytes.length < len || bytes[0] !== 1) return null;
+  if (bytes.length < len || bytes[0] !== 2) return null;
   const body = bytes.slice(0, len - 1);
   if (checksum(body) !== bytes[len - 1]) return null;
   const radii = [], found = [], boxes = [];
   for (let i = 0; i < nDays; i++) {
     const v = (bytes[1 + 2 * i] << 8) | bytes[2 + 2 * i];
-    radii.push(v ? (v / 10).toFixed(1) : null);
+    radii.push(radiusFromCode(v));
     found.push(!!(bytes[1 + 2 * nDays] & (1 << i)));
   }
   const route = !!bytes[2 + 2 * nDays];

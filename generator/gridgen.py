@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from . import constraints as C
 from .polyomino import Grid, Piece, cell_name
 from .solver import Problem, message_pattern
+from .radius import radius_text
 
 MAX_COLS, MAX_ROWS = 9, 12          # fits A4 portrait with 20 mm squares
 COUNT_CAP = 20000
@@ -17,20 +18,18 @@ DEBUG = False                   # above this many solutions a grid is too loose:
 DEFAULT_FORMAT = "J-{n}{r}"
 
 
-def format_message(n: int, radius_km: float, digits: int = 2, fmt: str = DEFAULT_FORMAT) -> str:
-    """Fill the message template: {n} = countdown, {r} = radius with `digits` digits before the
-    decimal point. Default 'J-{n}{r}' gives J-412.4 (7 squares)."""
+def format_message(n: int, radius_km: float, digits: int = 4, fmt: str = DEFAULT_FORMAT) -> str:
+    """Fill the message template: {n} = countdown, {r} = radius in 4 squares (radius.py).
+    Default 'J-{n}{r}' gives J-412.4 or J-01.35 (always 7 squares). `digits` is ignored."""
     return format_message_pattern(n, radius_km, digits, fmt)[0]
 
 
-def format_message_pattern(n: int, radius_km: float, digits: int = 2, fmt: str = DEFAULT_FORMAT):
+def format_message_pattern(n: int, radius_km: float, digits: int = 4, fmt: str = DEFAULT_FORMAT):
     """(message, pattern): pattern = allowed characters per visible square, as the player knows
     them (fixed text and countdown known; radius digits unknown)."""
     if "{r}" not in fmt:
         raise ValueError(f"message_format {fmt!r} must contain {{r}} (the radius)")
-    whole = f"{radius_km:0{digits + 2}.1f}"
-    if len(whole) != digits + 2:
-        raise ValueError(f"radius {radius_km} km does not fit in {digits} digits")
+    whole = radius_text(radius_km)
     any_digit = set("0123456789")
     msg, pattern = "", []
     for part in re.split(r"(\{n\}|\{r\})", fmt):

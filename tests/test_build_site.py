@@ -63,7 +63,7 @@ def test_browser_code_decrypts(built, tmp_path):
                          capture_output=True, text=True, check=True).stdout
     res = json.loads(out)
     assert all(d["ok"] and d["wrongRejected"] for d in res["days"])
-    assert res["norm"] == ["12.4", "12.4", None, "2.0"]
+    assert res["norm"] == ["12.4", "12.4", None, "2", "1.3", "1.35", "310", "310"]
 
 
 def test_accepted_words_match_the_website(tmp_path):

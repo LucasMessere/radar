@@ -3,6 +3,7 @@
 import { PREFERENCE, candidates, check, textFr } from "./constraints.js";
 import { Grid, cellName, colOf, rc, rowOf } from "./polyomino.js";
 import { Problem } from "./solver.js";
+import { radiusText } from "../radius.js";
 
 export const MAX_COLS = 9, MAX_ROWS = 12;      // fits A4 portrait with 20 mm squares
 const COUNT_CAP = 20000;
@@ -11,11 +12,11 @@ const DIGITS = new Set("0123456789");
 
 export class RuleError extends Error {}         // the owner's rule is the problem: retrying won't help
 
-/** Fill the template: {n} = countdown, {r} = radius. Returns [message, pattern]. */
-export function formatMessage(n, radiusKm, digits = 2, fmt = DEFAULT_FORMAT) {
+/** Fill the template: {n} = countdown, {r} = radius in 4 squares ("1.35", "24.6", "0310").
+ *  Returns [message, pattern]. (`digits` is ignored: kept so older callers still work.) */
+export function formatMessage(n, radiusKm, digits = 4, fmt = DEFAULT_FORMAT) {
   if (!fmt.includes("{r}")) throw new Error("the message format must contain {r} (the radius)");
-  const whole = radiusKm.toFixed(1).padStart(digits + 2, "0");
-  if (whole.length !== digits + 2) throw new Error(`radius ${radiusKm} km does not fit in ${digits} digits`);
+  const whole = radiusText(radiusKm);
   let msg = "";
   const pattern = [];
   for (const part of fmt.split(/(\{n\}|\{r\})/)) {

@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from . import geo
+from .radius import round_radius
 
 DEFAULTS = {
     "decoy_gap_m": 300,       # decoys must be at least this far from the home circle
@@ -70,9 +71,9 @@ def compute(cfg: dict, base_dir: Path, walk_override=None) -> dict:
     if errors:
         raise PlanError("\n".join(errors))
 
-    # 1) home radius, rounded to 0.1 km, and boxes snapped onto that circle
+    # 1) home radius, rounded as the grid shows it (radius.py: 10 m under 10 km), boxes snapped onto it
     raw = [geo.dist(home, (b["lat"], b["lon"])) for b in boxes.values()]
-    R7 = round(sum(raw) / len(raw) / 100.0) * 100.0
+    R7 = round(round_radius(sum(raw) / len(raw) / 1000.0) * 1000.0, 3)
     snapped = {}
     for (bid, b), r in zip(boxes.items(), raw):
         p = geo.snap_to_circle(home, (b["lat"], b["lon"]), R7)
@@ -92,12 +93,12 @@ def compute(cfg: dict, base_dir: Path, walk_override=None) -> dict:
         out_days.append({"id": d["id"], "name": d["name"], "lat": d["lat"], "lon": d["lon"],
                          "match_km": d.get("match_km", s["match_km"]), "box": d["box"],
                          "photo": d.get("photo"), "words": d.get("words", ""),
-                         "radius_m": r, "radius_km": round(r / 1000, 1)})
+                         "radius_m": r, "radius_km": round_radius(r / 1000)})
     home_day = {"id": cfg["home"].get("id", "j0"), "name": cfg["home"].get("name", "Home"),
                 "lat": home[0], "lon": home[1],
                 "match_km": cfg["home"].get("match_km", s["match_km"]), "box": None,
                 "photo": cfg["home"].get("photo"), "words": cfg["home"].get("words", ""),
-                "radius_m": R7, "radius_km": round(R7 / 1000, 1)}
+                "radius_m": R7, "radius_km": round_radius(R7 / 1000)}
 
     # 3) every crossing between day circles
     crossings = []

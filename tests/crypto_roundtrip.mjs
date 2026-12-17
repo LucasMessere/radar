@@ -9,4 +9,4 @@ for (let k = 0; k < game.days.length; k++) {
   const bad = await decryptDay(game.days[k], k === game.days.length - 1 ? "x" : "99.9", game.kdf);
   out.push({ ok: !!good, id: good && good.id, wrongRejected: bad === null });
 }
-console.log(JSON.stringify({ days: out, norm: [normRadius("12,4"), normRadius("012.4"), normRadius("abc"), normRadius("2")] }));
+console.log(JSON.stringify({ days: out, norm: [normRadius("12,4"), normRadius("012.4"), normRadius("abc"), normRadius("2"), normRadius("01.3"), normRadius("1,35"), normRadius("0310"), normRadius("309.6")] }));

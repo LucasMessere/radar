@@ -189,8 +189,8 @@ class Problem:
 def message_pattern(message: str, countdown_known=True) -> list[set]:
     """Allowed characters for each visible cell, from what the player knows of the format.
 
-    The player knows the message reads 'J-n' (n = today's countdown, known) then digits and one
-    '.'; she does not know the digits of the radius.
+    The player knows the message reads 'J-n' (n = today's countdown, known) then 4 radius squares (digits, maybe one
+    '.'); she does not know the digits of the radius.
     """
     digits = set("0123456789")
     out = []

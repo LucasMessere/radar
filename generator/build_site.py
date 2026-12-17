@@ -20,12 +20,14 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import geo
+from .radius import radius_key
 
 ITERATIONS = 200_000
 
 
 def norm_radius(km: float) -> str:
-    return f"{km:.1f}"
+    """The lock's text for a radius (see radius.py): 1.35, 24.6, 310."""
+    return radius_key(km)
 
 
 def derive_key(password: str, salt: bytes, iterations: int = ITERATIONS) -> bytes:

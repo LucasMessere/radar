@@ -7,7 +7,8 @@ import { normWords, wordHash } from "../words.js";
 export const ITERATIONS = 200000;
 const b64 = (u8) => btoa(String.fromCharCode(...u8));
 const rand = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
-export const normRadius = (km) => km.toFixed(1);
+import { radiusKey as normRadius } from "../radius.js";
+export { normRadius };
 
 async function encryptBlock(obj, password, iterations) {
   const subtle = globalThis.crypto.subtle, salt = rand(16), iv = rand(12);

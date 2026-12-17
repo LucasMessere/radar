@@ -3,6 +3,7 @@
 // the phone takes the key and guides the walk with live GPS.
 
 import { decryptDay, dayPassword, normRadius } from "./crypto.js";
+import { radiusText } from "./radius.js";
 import { createDitherLayer, hexToRgb, SOURCES } from "./dither.js";
 import { Radar } from "./radar.js";
 import { Store, encodeResume, decodeResume } from "./state.js";
@@ -1003,7 +1004,7 @@ function wireMenu() {
     $("palettes").append(...["ink", "phosphor", "mac"].map((p) =>
       el("button", { class: "btn btn--small btn--ghost", onclick: () => { store.data.palette = p; store.save(); setPalette(p); } }, p)));
     $("answers").append(el("p", {}, "Réponses de test :"), el("ul", {}, (game.test_answers || []).map((a, i) =>
-      el("li", {}, `${code(i)} : ${a.radius} km · ${a.place}`))));
+      el("li", {}, `${code(i)} : ${radiusText(Number(a.radius))} km · ${a.place}`))));
     $("reset-btn").onclick = () => { store.reset(); location.reload(); };
   }
   $("sheet-handle").onclick = () => setMin(!$("sheet").classList.contains("is-min"));
