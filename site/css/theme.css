@@ -12,20 +12,20 @@
   --paper: #e9e1cc;   /* ecru paper */
   --ink: #1b1f3a;     /* blue-black ink */
   --signal: #d7263d;  /* beeps, errors */
-  --muted: #6b6a73;   /* only for disabled text */
+  --muted: #5b5a66;   /* only for disabled text */
   color-scheme: light;
 }
 :root[data-palette="phosphor"] {
   --paper: #07100a;
   --ink: #7cff9b;
   --signal: #ffd23f;
-  --muted: #3d7a4c;
+  --muted: #56a56a;
   color-scheme: dark;
 }
 :root[data-palette="mac"] {
   --paper: #ffffff;
   --ink: #000000;
   --signal: #e0001b;
-  --muted: #777777;
+  --muted: #666666;
   color-scheme: light;
 }

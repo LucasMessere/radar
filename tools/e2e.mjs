@@ -171,13 +171,35 @@ await p3.waitForTimeout(1500);
 await ctx3.setGeolocation({ latitude: home.lat, longitude: home.lon });   // she reaches the house
 await p3.waitForSelector("text=Destination 1", { timeout: 15000 });
 await pshot("phone-walk-box1", 2000);
-for (let b = 0; b < plan.boxes.length; b++) await p3.click("text=Destination atteinte ✓");
+// her position must be visible: above the panel, not behind it
+const meVisible = await p3.evaluate(() => { const r = window.__radar; if (!r) return null; const p = r.map.latLngToContainerPoint([r.me.lat, r.me.lon]);
+  return p.y > 60 && p.y < document.getElementById("sheet").getBoundingClientRect().top; });
+// she moves the map: the "back to my position" button comes, and works
+await p3.mouse.move(150, 250); await p3.mouse.down(); await p3.mouse.move(220, 330, { steps: 8 }); await p3.mouse.up();
+const recenterShown = await p3.isVisible("#recenter");
+await p3.click("#recenter");
+const recenterGone = !(await p3.isVisible("#recenter"));
+// a reload during the walk brings the GPS back by itself
+await p3.reload();
+await p3.waitForSelector("text=Couper le GPS", { timeout: 20000 });
+await p3.waitForSelector("#compass:not([hidden])", { timeout: 10000 });
+// far from the box: one tap asks to confirm and changes nothing
+await p3.click("#reached");
+const oneTap = await p3.evaluate(() => [document.getElementById("reached").textContent, document.querySelectorAll(".boxes .done").length]);
+await pshot("phone-confirm", 1600);
+await p3.click("#reached");
+// at the box: one tap is enough
+for (const b of [...plan.boxes].sort((x, y) => x.order - y.order).slice(1)) {
+  await ctx3.setGeolocation({ latitude: b.lat, longitude: b.lon });
+  await p3.waitForFunction(() => /à portée/.test(document.getElementById("compass-text")?.textContent || ""), null, { timeout: 15000 });
+  await p3.click("#reached");
+}
 // the end plays once: log, heart, typed message, then the button appears
 await p3.waitForSelector("#final-map", { state: "visible", timeout: 60000 });
 await pshot("final", 1800);
 await p3.reload();
 await p3.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
 const phone = await p3.evaluate((key) => JSON.parse(localStorage.getItem(key)), process.env.E2E_HER_COPY ? KEY : KEY.replace(".v1", ".phone.v1"));
-console.log(JSON.stringify({ errors, key, clue2, tabletStage: tablet.d7, phoneBoxes: phone.boxes, phoneHome: phone.home,
+console.log(JSON.stringify({ errors, key, clue2, tabletStage: tablet.d7, phoneBoxes: phone.boxes, phoneHome: phone.home, meVisible, recenterShown, recenterGone, oneTap,
   phoneResumeHidden, resumeCode, typoRejected: /invalide/i.test(badMsg), resumeCodeWorks: same }));
 await browser.close();

@@ -29,12 +29,6 @@
 <div id="app" hidden>
   <header class="top">
     <h1>Radar settings</h1>
-    <nav class="steps" aria-label="Steps">
-      <button class="step" data-tab="places" aria-current="page"><b>1</b> Places</button>
-      <button class="step" data-tab="circles"><b>2</b> Circles</button>
-      <button class="step" data-tab="puzzles"><b>3</b> Puzzles</button>
-      <button class="step" data-tab="publish"><b>4</b> Publish</button>
-    </nav>
     <span class="saved" id="saved" role="status"></span>
     <div class="io">
       <button class="btn btn--small btn--ghost" id="export-btn" type="button">Export game</button>
@@ -43,6 +37,12 @@
       <span id="io-msg" role="status"></span>
     </div>
   </header>
+  <nav class="steps" aria-label="Steps">
+    <button class="step" data-tab="places" aria-current="page"><b>1</b> Places</button>
+    <button class="step" data-tab="circles"><b>2</b> Circles</button>
+    <button class="step" data-tab="puzzles"><b>3</b> Puzzles</button>
+    <button class="step" data-tab="publish"><b>4</b> Publish</button>
+  </nav>
 
   <!-- 1 PLACES -->
   <section class="tab" id="tab-places">
@@ -52,7 +52,7 @@
     <div id="home-ed"></div>
     <label class="lbl" for="home-radius">Home circle radius (km)</label>
     <input id="home-radius" type="text" inputmode="decimal" placeholder="1.304" autocomplete="off" aria-describedby="home-radius-help">
-    <p class="hint" id="home-radius-help">The circle centred on home that goes through every box (it is the last day's answer, written in 5 squares: under 10 km to the metre, e.g. 1.304). Leave empty to use the boxes' average distance.</p>
+    <p class="hint" id="home-radius-help">The circle centred on home that goes through every box (it is the last day's answer, written in 5 squares: under 10 km to the metre, e.g. 1.304). Leave empty to use the boxes' average distance. The map always uses the exact distances; only the number in the grid is rounded.</p>
 
     <h2>Box spots</h2>
     <p class="hint">Each box sits on the home circle (red dashed line on the map); a spot a few metres off is moved onto it. Tap “Pick on map”, then tap the map. The hint can stay empty for now.</p>
@@ -136,6 +136,9 @@
     <p id="preview-msg" role="status"></p>
 
     <h2>Real game</h2>
+    <p class="hint">When everything is final, press “Export game” at the top and put the file in the project's <b>src\output</b> folder. Her own website is made from that file; the real game never goes on this public one.</p>
+    <details class="fold" id="gh-fold">
+    <summary>Other way: publish on this public site (not planned)</summary>
     <p class="hint">Puts your game on the website for everyone: opening the radar no longer shows the test game. Days open on their dates. Only encrypted data is published; your places and words never leave this device in clear.</p>
     <label class="check"><input type="checkbox" id="default-check"> Keep this as the default game</label>
     <div class="gh" id="gh-box">
@@ -150,6 +153,7 @@
       <button class="btn btn--ghost" id="download-game">Download game file</button>
     </div>
     <p id="publish-msg" role="status"></p>
+    </details>
 
     <h2>Printing</h2>
     <p class="hint">Print pack: for the printing tool on the PC (grids, photo cards, pieces, solutions). To keep a copy of everything or move to another browser, use “Export game” at the top.</p>

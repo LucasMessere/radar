@@ -111,6 +111,7 @@ const bestTime = await page.textContent("#day-j6 .card__time");
 await page.evaluate(() => document.querySelector("#day-j5").scrollIntoView());
 await shot("04-puzzles");
 await page.click("[data-tab=publish]");
+await page.click("#gh-fold > summary");
 await page.check("#default-check");
 const publishEnabled = await page.isEnabled("#publish-btn");
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#pack-btn")]);

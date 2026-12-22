@@ -65,9 +65,14 @@ export class Radar {
     this.circles = this.circles.filter((x) => x.id !== c.id).concat(c);
   }
 
+  /** Is the map being moved right now (by her, or by an animation)? */
+  moving() { return performance.now() - (this.movedAt ?? -1e9) < 250; }
+
   start() {
+    this.map.on("move zoom", () => { this.movedAt = performance.now(); });
     const loop = (t) => {
-      if (t - this.last > (reduced ? 250 : 40)) { this.last = t; this.draw(t); }
+      // slow: during the GPS walk, to save battery; full speed again while the map moves
+      if (t - this.last > (this.moving() ? 30 : reduced ? 250 : this.slow ? 125 : 40)) { this.last = t; this.draw(t); }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);

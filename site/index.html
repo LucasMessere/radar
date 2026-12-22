@@ -2,7 +2,7 @@
 <html lang="fr" data-palette="ink">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#e9e1cc">
 <title>Radar</title>
@@ -21,6 +21,10 @@
 <body>
 <div id="map" role="region" aria-label="Carte radar"></div>
 <canvas id="radar" aria-hidden="true"></canvas>
+
+<button class="recenter" id="recenter" aria-label="Revenir à ma position" hidden>
+  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg>
+</button>
 
 <header class="hud">
   <span class="hud__name">Radar</span>
@@ -53,7 +57,7 @@
   <pre class="log" id="key-log"></pre>
   <h1 id="key-h">Clé de liaison</h1>
   <div class="key-out" id="key-out" role="img"></div>
-  <p id="key-help" hidden>Transfère cette clé sur le terminal mobile : « Utiliser une trace ».</p>
+  <p id="key-help" hidden>Transfère cette clé sur le terminal mobile&nbsp;: «&nbsp;Utiliser une trace&nbsp;».</p>
   <div class="row" id="key-actions" hidden>
     <button class="btn" id="key-copy">Copier la clé</button>
     <button class="btn btn--ghost" id="key-close">Fermer</button>
@@ -75,12 +79,12 @@
     <button class="btn btn--ghost" id="sound-btn"></button>
   </section>
   <section id="install-sec" hidden>
-    <p>Mettre le radar sur l'écran d'accueil, comme une app :</p>
+    <p>Mettre le radar sur l'écran d'accueil, comme une app&nbsp;:</p>
     <p id="install-how"></p>
     <div class="row"><button class="btn btn--small" id="install-btn" hidden>Installer le radar</button></div>
   </section>
   <section id="resume-sec">
-    <p>Code de reprise : à recopier si tu changes de téléphone ou de navigateur.</p>
+    <p>Code de reprise&nbsp;: à recopier si tu changes de téléphone ou de navigateur.</p>
     <div class="code-out" id="resume-out"></div>
     <div class="row"><button class="btn btn--small" id="resume-copy">Copier le code</button></div>
     <label class="lbl" for="resume-in">Reprendre avec un code</label>

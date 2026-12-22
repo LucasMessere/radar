@@ -22,7 +22,7 @@ export const SOURCES = {
   gray: {
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
     maxNativeZoom: 16,
-    attribution: "Esri, HERE, Garmin, &copy; OpenStreetMap",
+    attribution: 'Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     tone(l) {
       if (l > 243) return Math.min(1, (l - 243) / 8);
       const t = (238 - l) / 28;
@@ -34,7 +34,7 @@ export const SOURCES = {
   osm: {
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     maxNativeZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    attribution: "", // already credited by the base map, which is always under this layer
     // Uses colour too: in OSM's style, roads are white/yellow/orange, woods green, water blue.
     tone(l, r, g, b) {
       if (l < 140) return 1;                          // text, road edges, footpaths -> solid ink

@@ -756,7 +756,7 @@ function start() {
   renderPlaces();
   mapP = L.map("map-places").setView([50.5, 5.6], 9);
   mapC = L.map("map-circles").setView([50.5, 5.6], 7);
-  for (const m of [mapP, mapC]) L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+  for (const m of [mapP, mapC]) m.attributionControl.setPrefix(false), L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
   layerP = L.layerGroup().addTo(mapP);
   layerC = L.layerGroup().addTo(mapC);
   mapP.on("click", (e) => { if (picking) { const p = picking; stopPicking(); p.set(e.latlng.lat, e.latlng.lng); } });

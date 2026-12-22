@@ -39,9 +39,14 @@ let lastFix = null;
 let lastAcc = null;
 let heading = null;   // where the phone points (degrees from north), when it has a compass
 let wakeLock = null;
+let follow = true;    // the map follows her during the walk, until she moves it herself
 const nearAlerted = new Set();
 
 // ---------------------------------------------------------------- helpers
+
+/** French spacing: a number stays with its unit, and : ; ! ? « » stay with their word at a line end. */
+const fr = (s) => String(s).replace(/ ([:;!?»])/g, "\u00a0$1").replace(/« /g, "«\u00a0")
+  .replace(/(\d) (km|m|h|min|s|%)(?![\p{L}\d])/gu, "$1\u00a0$2").replace(/" ([NSEO])(?![\p{L}])/gu, "\"\u00a0$1");
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -50,8 +55,16 @@ function el(tag, attrs = {}, ...kids) {
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
   }
-  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(fr(k)));
   return e;
+}
+
+/** Capitals and a dash every 4 characters while she types a key or a code. */
+function groupBy4(input) {
+  input.addEventListener("input", () => {
+    if (input.selectionStart !== input.value.length) return; // correcting in the middle: leave it alone
+    input.value = (input.value.toUpperCase().replace(/[^0-9A-Z]/g, "").match(/.{1,4}/g) || []).join("-");
+  });
 }
 
 function say(msg) { $("live").textContent = msg; }
@@ -157,12 +170,12 @@ function hud() {
   if (store.data.route) {
     const n = game.boxes?.length || 0;
     const done = store.data.boxes.length;
-    s.textContent = store.data.home === false ? "Guidage : destination 0"
-      : done >= n ? "Toutes les destinations atteintes" : `Guidage : destination ${done + 1}/${n}`;
+    s.textContent = store.data.home === false ? "Destination 0"
+      : done >= n ? "Destinations atteintes" : `Destination ${done + 1}/${n}`;
     return;
   }
   const k = game.days.findIndex((_, i) => status(i) !== "done");
-  if (k < 0) { s.textContent = ["Cercle J-0 reçu", "Signaux confirmés", "Tracé établi", "Clé de liaison générée"][store.data.d7 || 0]; return; }
+  if (k < 0) { s.textContent = ["Cercle J-0 reçu", "Signaux confirmés", "Tracé établi", "Clé générée"][store.data.d7 || 0]; return; }
   const st = status(k);
   s.replaceChildren();
   if (st === "active") s.append(el("span", { class: "dot", "aria-hidden": "true" }), `${code(k)} reçue`);
@@ -178,14 +191,14 @@ function renderList() {
   const items = game.days.map((d, k) => {
     const st = status(k);
     const blk = blocks[k];
-    const glyph = { done: "■", active: "▶", date: "·", wait: "·" }[st];
-    const what = st === "done" ? `${blk?.name ?? "reçue"} · ${store.data.radii[k]} km`
-      : st === "active" ? (store.data.radii[k] ? `rayon ${store.data.radii[k]} km : lieu à trouver` : "en attente du rayon")
+    const what = st === "done" ? blk?.name ?? "reçue"
+      : st === "active" ? (store.data.radii[k] ? "lieu à trouver" : "en attente du rayon")
       : st === "date" || (game.date_lock && Date.now() < openTime(d.date)) ? "enveloppe scellée" : `après ${code(k - 1)}`;
     return el("li", { class: st === "active" ? "is-active" : "" },
       el("button", { disabled: st === "date" || st === "wait", onclick: () => (st === "done" ? focusDay(k) : renderDay(k)) },
-        el("span", { class: "code" }, code(k)), el("span", { class: "state", "aria-hidden": "true" }, glyph),
+        el("span", { class: "code" }, code(k)), el("span", { class: `state state--${st}`, "aria-hidden": "true" }),
         el("span", { class: "what" }, what),
+        store.data.radii[k] ? el("span", { class: "km" }, `${store.data.radii[k].replace(".", ",")} km`) : null,
         el("span", { class: "sr-only" }, { done: "terminée", active: "à faire", date: "pas encore ouverte", wait: "verrouillée" }[st])));
   });
   // same clock as the phone: the next sealed envelope, never its date or contents
@@ -232,11 +245,10 @@ function vibrate(pattern) {
 function renderDay(k) {
   hud();
   const back = el("button", { class: "btn btn--ghost btn--small", onclick: renderList }, "‹ Transmissions");
-  const head = el("h2", {}, `Transmission ${code(k)}`);
   const msg = el("div", { role: "status", id: "radius-msg" });
 
   if (!store.data.radii[k]) {
-    const input = el("input", { id: "radius", inputmode: "decimal", autocomplete: "off", placeholder: "12,4",
+    const input = el("input", { id: "radius", inputmode: "decimal", autocomplete: "off", placeholder: "12,34",
                                 enterkeyhint: "go", "aria-describedby": "radius-help radius-msg" });
     const go = el("button", { class: "btn", type: "submit" }, "Déchiffrer");
     const form = el("form", { onsubmit: async (e) => {
@@ -244,7 +256,7 @@ function renderDay(k) {
       unlockAudio();
       const r = normRadius(input.value);
       input.removeAttribute("aria-invalid");
-      if (!r) { input.setAttribute("aria-invalid", "true"); msg.replaceChildren(el("p", {}, "Écris le nombre lu dans la grille, par exemple 12,4.")); input.focus(); return; }
+      if (!r) { input.setAttribute("aria-invalid", "true"); msg.replaceChildren(el("p", {}, "Écris le nombre lu dans la grille, par exemple 12,34.")); input.focus(); return; }
       go.disabled = true; go.textContent = "Déchiffrage…";
       const radii = store.data.radii.slice(); radii[k] = r;
       const blk = await decryptDay(game.days[k], dayPassword(k, radii, game.days.length), game.kdf);
@@ -263,8 +275,8 @@ function renderDay(k) {
       renderDay(k);
     } }, el("label", { class: "lbl", for: "radius" }, "Rayon lu dans la grille (km)"),
       el("div", { class: "field" }, input, go),
-      el("p", { id: "radius-help" }, "Les 7 cases visibles donnent le jour puis le rayon."));
-    setSheet(`Transmission ${code(k)}`, [back, head, form, msg]);
+      el("p", { id: "radius-help" }, "Les 10 cases visibles donnent le jour, puis le rayon en km."));
+    setSheet(`Transmission ${code(k)}`, [back, form, msg]);
     setTimeout(() => input.focus(), 50);
     return;
   }
@@ -273,7 +285,7 @@ function renderDay(k) {
   const readout = el("div", { class: "readout" });
   scramble(readout, `${store.data.radii[k].replace(".", ",")} km`);
   const sugg = el("ul", { class: "sugg", id: "sugg", "aria-label": "Suggestions" });
-  const input = el("input", { id: "place", autocomplete: "off", placeholder: "nom du lieu, adresse, ville…",
+  const input = el("input", { id: "place", autocomplete: "off", placeholder: "lieu ou adresse…",
                               enterkeyhint: "search", "aria-describedby": "place-msg" });
   const go = el("button", { class: "btn", type: "submit" }, "Chercher");
   const blk = blocks[k];
@@ -342,7 +354,7 @@ function renderDay(k) {
   } }, el("label", { class: "lbl", for: "place" }, "Où a été prise la photo ?"), el("div", { class: "field" }, input, go), sugg,
      el("p", { class: "hint" }, "Choisis une suggestion ou appuie sur Chercher."));
   msg.id = "place-msg";
-  setSheet(`Transmission ${code(k)}`, [back, head, el("p", {}, "Signal déchiffré. Rayon :"), readout, form, msg]);
+  setSheet(`Transmission ${code(k)}`, [back, el("p", {}, "Signal déchiffré. Rayon :"), readout, form, msg]);
 }
 
 // ---------------------------------------------------------------- map reveal
@@ -356,6 +368,27 @@ function pad(full = false) {
   }
   const bottom = Math.max($("sheet").offsetHeight, full ? innerHeight * 0.56 : 0) + 20;
   return { paddingTopLeft: [24, top], paddingBottomRight: [24, bottom] };
+}
+
+/** Centre the map on a point, in the space the top bar and the panel leave free. */
+function centerOn(ll, zoom = map.getZoom(), fly = false) {
+  const { paddingTopLeft: [l, t], paddingBottomRight: [r, b] } = pad();
+  const c = map.unproject(map.project(ll, zoom).add([(r - l) / 2, (b - t) / 2]), zoom);
+  if (fly) map.flyTo(c, zoom, { duration: reduced ? 0 : 1 });
+  else map.setView(c, zoom, { animate: !reduced });
+}
+
+/** Keep her in view while she walks; small moves don't redraw the map. */
+function followMe() {
+  if (!follow || !lastFix || radar.moving()) return;
+  const { paddingTopLeft: [l, t], paddingBottomRight: [r, b] } = pad(), size = map.getSize();
+  const p = map.latLngToContainerPoint(lastFix);
+  if (Math.hypot(p.x - (l + size.x - r) / 2, p.y - (t + size.y - b) / 2) > 45) centerOn(lastFix);
+}
+
+function setFollow(on) {
+  follow = on;
+  $("recenter").hidden = on || !gpsWatch;
 }
 
 function circleBounds(blk) {
@@ -525,7 +558,7 @@ function renderSignals() {
     list,
     el("div", { class: "row" }, el("button", { class: "btn btn--ghost btn--small", onclick: () => overview() }, "Vue d'ensemble")),
     el("div", { class: "d7-action" }, action),
-    st === 3 ? el("p", { class: "hint" }, "Clé transmise au terminal mobile via « Utiliser une trace ».") : null,
+    st === 3 ? el("p", { class: "hint" }, "Clé à saisir sur le terminal mobile : « Utiliser une trace ».") : null,
   ]);
 }
 
@@ -540,7 +573,7 @@ function showSignal(i) {
     el("button", { class: "btn btn--ghost btn--small", onclick: back }, "‹ Signaux"),
     title,
     el("div", { class: "coords" }, el("div", {}, dms(b.lat, "N", "S")), el("div", {}, dms(b.lon, "E", "O"))),
-    b.hint ? el("p", { class: "clue" }, b.hint) : el("p", { class: "hint" }, "Pas d'indice pour ce signal."),
+    b.hint ? el("p", { class: "clue" }, b.hint) : null,
     el("div", { class: "row" },
       el("button", { class: "btn btn--ghost btn--small", onclick: back }, "Vue d'ensemble"),
       bs.length > 1 ? el("button", { class: "btn btn--small", onclick: () => showSignal((i + 1) % bs.length) }, "Signal suivant") : null),
@@ -646,6 +679,7 @@ function renderKeyForm() {
   unlockAudio();
   const input = el("input", { id: "trace-in", autocomplete: "off", autocapitalize: "characters", spellcheck: "false",
                               placeholder: "XXXX-XXXX-…", enterkeyhint: "go", "aria-describedby": "trace-msg" });
+  groupBy4(input);
   const msg = el("div", { role: "status", id: "trace-msg" });
   const bad = () => {
     msg.replaceChildren(el("div", { class: "sys sys--bad" }, el("div", { class: "sys__title" }, "CLÉ INVALIDE")));
@@ -721,15 +755,27 @@ function renderWalk() {
       el("span", { class: "compass__n", id: "compass-n" }, "N"),
       el("img", { class: "compass__arrow", id: "compass-arrow", src: ARROW_SVG, alt: "" })),
     el("p", { id: "compass-text" }));
-  const gpsBtn = el("button", { class: "btn btn--ghost", onclick: toggleGps, "aria-pressed": String(!!gpsWatch) },
+  // the next useful button is the dark one: first the GPS, then "reached"
+  const gpsBtn = el("button", { class: gpsWatch ? "btn btn--ghost" : "btn", onclick: toggleGps, "aria-pressed": String(!!gpsWatch) },
     gpsWatch ? "Couper le GPS" : "Activer le GPS");
-  const foundBtn = nb.home ? el("button", { class: "btn", onclick: arriveHome }, "Destination atteinte ✓")
-    : el("button", { class: "btn", onclick: () => {
+  const REACHED = "Destination atteinte";
+  let armed = null;
+  const foundBtn = el("button", { class: gpsWatch ? "btn" : "btn btn--ghost", id: "reached", onclick: () => {
+    if (nb.home) return arriveHome();
+    // far away, or no position: a slip must not skip a destination, so ask for a second tap
+    const d = lastFix ? dist(lastFix, [nb.lat, nb.lon]) : null;
+    if (!armed && !(d != null && d <= Math.max(100, 2 * (lastAcc || 0)))) {
+      foundBtn.textContent = "Confirmer l'arrivée";
+      $("gps-msg").textContent = fr(`${d == null ? "Position inconnue." : `Destination ${nb.order} à ${fmtDist(d)}.`} Appuie encore une fois si tu y es.`);
+      armed = setTimeout(() => { armed = null; foundBtn.textContent = REACHED; if ($("gps-msg")) $("gps-msg").textContent = ""; }, 8000);
+      return;
+    }
+    clearTimeout(armed);
     store.data.boxes.push(nb.order); store.save();
     const rb = radar.boxes.find((b) => b.order === nb.order); if (rb) rb.done = true;
     beep("found"); vibrate([80, 60, 160]); say(`Destination ${nb.order} atteinte.`);
     renderWalk();
-  } }, "Destination atteinte ✓");
+  } }, REACHED);
   const list = el("ul", { class: "boxes" }, [...game.boxes].sort((a, b) => a.order - b.order).map((b) =>
     el("li", { class: store.data.boxes.includes(b.order) ? "done" : "" }, el("span", { class: "num" }, String(b.order)),
       el("span", { class: "lab" }, store.data.boxes.includes(b.order) ? "atteinte" : b.order === nb.order ? "en cours" : "verrouillée"))));
@@ -739,9 +785,9 @@ function renderWalk() {
     compass,
     nb.home ? el("p", {}, "Origine de la trace. Rejoins ce point pour activer le guidage.")
       : nb.hint ? el("p", {}, `Indice : ${nb.hint}`) : null,
-    el("div", { class: "row" }, gpsBtn, foundBtn),
-    list,
+    el("div", { class: "row row--walk" }, gpsBtn, foundBtn),
     el("p", { id: "gps-msg", role: "status" }, gpsWatch ? "" : "Active le GPS pour obtenir la distance et le cap."),
+    list,
   ]);
   updateGuide();
 }
@@ -803,6 +849,7 @@ function onOrientation(e) {
 }
 
 async function startCompass() {
+  stopCompass();
   try {
     const D = window.DeviceOrientationEvent;
     if (D && typeof D.requestPermission === "function" && (await D.requestPermission()) !== "granted") return;
@@ -828,34 +875,43 @@ async function keepAwake(on) {
 }
 document.addEventListener("visibilitychange", () => { if (gpsWatch && document.visibilityState === "visible") keepAwake(true); });
 
+function stopGps() {
+  if (gpsWatch) navigator.geolocation.clearWatch(gpsWatch);
+  gpsWatch = null; radar.me = null; lastFix = null; radar.slow = false;
+  store.data.gps = false; store.save();
+  setFollow(true);
+  stopCompass(); keepAwake(false);
+}
+
 function toggleGps() {
   unlockAudio();
-  if (gpsWatch) {
-    navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; radar.me = null; lastFix = null;
-    stopCompass(); keepAwake(false);
-    return renderWalk();
-  }
+  if (gpsWatch) { stopGps(); return renderWalk(); }
   startCompass(); // asks the iPhone for the compass now, while the tap still counts as her choice
-  keepAwake(true);
+  startGps();
+}
+
+function startGps() {
   if (!("geolocation" in navigator)) { $("gps-msg").textContent = "Ce téléphone ne donne pas sa position."; return; }
+  keepAwake(true);
+  store.data.gps = true; store.save(); // the page may be reloaded during the walk: the GPS then comes back by itself
+  radar.slow = true;                   // saves battery
+  setFollow(true);
   let first = true;
   gpsWatch = navigator.geolocation.watchPosition((p) => {
     lastFix = [p.coords.latitude, p.coords.longitude];
     lastAcc = p.coords.accuracy;
     radar.me = { lat: lastFix[0], lon: lastFix[1], acc: p.coords.accuracy };
     if ($("gps-msg")?.textContent.startsWith("Position introuvable")) $("gps-msg").textContent = "";
-    if (first) { first = false; map.flyTo(lastFix, Math.max(map.getZoom(), 16), { duration: reduced ? 0 : 1 }); }
     updateGuide();
+    if (first) { first = false; requestAnimationFrame(() => { if (lastFix) centerOn(lastFix, Math.max(map.getZoom(), 16), true); }); }
+    else followMe();
   }, (err) => {
-    const m = $("gps-msg");
-    if (m) m.textContent = err.code === 1
-      ? "Position refusée. Autorise la localisation pour ce site dans les réglages du navigateur."
-      : "Position introuvable pour l'instant : le radar continue de chercher (mieux à découvert).";
+    const tell = (t) => { if ($("gps-msg")) $("gps-msg").textContent = fr(t); };
     // a weak signal under the trees is temporary: keep listening; only a refusal stops it
-    if (err.code !== 1) return;
-    navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null;
-    stopCompass(); keepAwake(false);
+    if (err.code !== 1) return tell("Position introuvable pour l'instant : le radar continue de chercher (mieux à découvert).");
+    stopGps();
     renderWalk();
+    tell("Position refusée. Autorise la localisation pour ce site dans les réglages du navigateur.");
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   renderWalk();
 }
@@ -872,27 +928,19 @@ const HEART = [
 ];
 const HEART_ORDER = ["A", "B", "C", "D", "E", "F"];
 
-function walkKm() {
-  const w = blocks[last()]?.walk;
-  if (!w || w.length < 2) return null;
-  let m = 0;
-  for (let k = 1; k < w.length; k++) m += dist(w[k - 1], w[k]);
-  return (m / 1000).toFixed(1).replace(".", ",");
-}
-
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The end: a short mission log, the heart assembling piece by piece, then the owner's message.
  *  The full show plays once; afterwards (reload, "Revoir") everything is shown at once. */
 let finalPlaying = false;
 async function showFinal() {
+  if (gpsWatch) stopGps(); // the walk is over
   if (finalPlaying) return; // already playing (the walk panel and a reload can both ask for it)
   setSheet("Guidage", el("p", {}, "Toutes les destinations sont atteintes."), { min: true });
   const log = $("final-log"), heart = $("final-heart"), msg = $("final-msg"), h = $("final-h"), btn = $("final-map");
-  const km = walkKm();
   const lines = [`> ${game.days.length} transmissions déchiffrées`,
     `> ${game.boxes.length} destinations sur ${game.boxes.length} atteintes`,
-    km ? `> distance parcourue : ${km} km` : null, "> fin de mission"].filter(Boolean);
+    `> distance parcourue : ${traceKm()} km`, "> fin de mission"];
   const text = blocks[last()].final_message || "";
   // a paper gap only where two different pieces meet, so each piece reads as one solid shape
   const at = (r, c) => HEART[r]?.[c] ?? ".";
@@ -993,6 +1041,7 @@ function wireMenu() {
     try { await navigator.clipboard.writeText($("resume-out").textContent); $("resume-msg").textContent = "Code copié."; }
     catch { $("resume-msg").textContent = "Copie impossible : recopie le code à la main."; }
   };
+  groupBy4($("resume-in"));
   $("resume-go").onclick = () => {
     const d = decodeResume($("resume-in").value, game.days.length);
     if (!d) { $("resume-msg").textContent = "Code invalide : vérifie chaque caractère."; return; }
@@ -1044,6 +1093,9 @@ async function boot() {
 }
 
 async function main() {
+  // the panel title takes the focus by script: its frame is only drawn for keyboard users
+  addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("kbd"); });
+  addEventListener("pointerdown", () => document.documentElement.classList.remove("kbd"));
   if (OWNER_TOOLS) wireSecret();
   // offline helper (not during automated tests, where it would hide the mocked network)
   if ("serviceWorker" in navigator && !navigator.webdriver && location.protocol === "https:")
@@ -1053,7 +1105,9 @@ async function main() {
     else game = await (await fetch(DATA_URL, { cache: "no-cache" })).json();
     if (!game?.days) throw new Error("no game");
   } catch {
-    $("hud-status").textContent = "Données introuvables";
+    $("hud-status").textContent = "Liaison perdue";
+    setSheet("Liaison perdue", [el("p", {}, "Le radar n'a pas reçu ses données. Vérifie la connexion, puis réessaie."),
+      el("button", { class: "btn btn--big", onclick: () => location.reload() }, "Réessayer")]);
     return;
   }
   // a forced phone view keeps its own progress, so the owner can test both sides in one browser
@@ -1067,6 +1121,9 @@ async function main() {
   map = L.map("map", { zoomControl: true, minZoom: 5, maxZoom: game.zoom_cap, zoomSnap: 1, worldCopyJump: false,
                        attributionControl: true }).setView([50.3, 5.4], 7);
   map.zoomControl.setPosition("topright");
+  map.attributionControl.setPrefix(false);
+  $("recenter").onclick = () => { setFollow(true); if (lastFix) centerOn(lastFix, Math.max(map.getZoom(), 16), true); };
+  map.on("dragstart", () => { if (gpsWatch) setFollow(false); });
   tiles = createDitherLayer(tileColors).addTo(map);
   names = createDitherLayer(tileColors, SOURCES.labels, { maxZoom: 14, zIndex: 5 }).addTo(map);
   if (TEST) {
@@ -1074,6 +1131,7 @@ async function main() {
     window.__detail = () => { detail ||= createDitherLayer(tileColors, SOURCES.osm, { minZoom: 15 }).addTo(map); };
   }
   radar = new Radar(map, $("radar"));
+  if (TEST) window.__radar = radar;
   WIDE.addEventListener("change", () => setMin(false));
   radar.setColors(cssColors());
   radar.start();
@@ -1087,6 +1145,12 @@ async function main() {
     else if (!PHONE && store.data.d7 >= 1) { replay(false); if (store.data.d7 >= 2) drawTrace(false); }
   }
   renderList();
+  if (store.data.route && store.data.gps && nextBox()) { // reloaded in the middle of the walk
+    startGps();
+    // an iPhone only gives its compass after a tap: ask on the first one
+    if (typeof window.DeviceOrientationEvent?.requestPermission === "function") addEventListener("click", () => { if (gpsWatch) startCompass(); }, { once: true });
+    else startCompass();
+  }
   if (store.data.route || PHONE) return;
   const doneK = store.data.found.lastIndexOf(true);
   if (store.data.d7 >= 1) requestAnimationFrame(() => overview(false));
