@@ -1,7 +1,7 @@
 """`plan`: circle geometry with the final-day twist.
 
 Days 1-6: one place each; each pair of days points to one box (their circles cross there).
-Day 7: home. The home circle (radius rounded to 0.1 km) passes exactly through every box;
+Day 7: home. The home circle passes exactly through every box;
 boxes are snapped onto it. Every other crossing is a decoy and must stay away from that circle.
 """
 from __future__ import annotations
@@ -71,9 +71,10 @@ def compute(cfg: dict, base_dir: Path, walk_override=None) -> dict:
     if errors:
         raise PlanError("\n".join(errors))
 
-    # 1) home radius, rounded as the grid shows it (radius.py: 10 m under 10 km), boxes snapped onto it
+    # 1) home radius (the boxes' average), kept exact; boxes snapped onto it. Every radius_m is exact
+    #    and is what the map draws; radius_km is the short number written in the grid.
     raw = [geo.dist(home, (b["lat"], b["lon"])) for b in boxes.values()]
-    R7 = round(round_radius(sum(raw) / len(raw) / 1000.0) * 1000.0, 3)
+    R7 = sum(raw) / len(raw)
     snapped = {}
     for (bid, b), r in zip(boxes.items(), raw):
         p = geo.snap_to_circle(home, (b["lat"], b["lon"]), R7)
@@ -236,7 +237,7 @@ def preview_html(plan: dict) -> str:
     feats = {"circles": [], "crossings": plan["crossings"], "boxes": plan["boxes"],
              "walk": plan["walk"], "days": plan["days"]}
     for d in plan["days"]:
-        pts = geo.circle_points((d["lat"], d["lon"]), d["radius_m"], 360)
+        pts = geo.circle_points((d["lat"], d["lon"]), d["radius_m"], geo.exact_sides(d["radius_m"]))
         feats["circles"].append({"id": d["id"], "home": d["box"] is None, "pts": pts})
     data = json.dumps(feats)
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Plan preview (SECRET)</title>

@@ -1,6 +1,6 @@
 // Circle geometry with the final-day twist (port of generator/plan.py + geo.py).
 // Days 1-6: one place each; each pair of days points to one box (their circles cross there).
-// Day 7: home. The home circle (radius rounded as the grid shows it, see radius.js) passes exactly through every box;
+// Day 7: home. The home circle passes exactly through every box;
 // boxes are snapped onto it. Every other crossing is a decoy and must stay away from that circle.
 // Needs geographiclib (globalThis.geodesic), the same library as the Python generator.
 
@@ -95,10 +95,10 @@ export function computePlan(cfg) {
   }
   if (errors.length) return { errors, warnings, fatal: true };
 
-  // 1) home radius (the owner's, or the boxes' average) rounded as the grid shows it (radius.js: 10 m under
-  //    10 km); boxes snapped onto that circle
+  // 1) home radius (the owner's, or the boxes' average), kept exact; boxes snapped onto that circle.
+  //    Every radius_m is exact and is what the map draws; radius_km is the short number in the grid.
   const raw = cfg.boxes.map((b) => dist(home, [b.lat, b.lon]));
-  const R7 = Math.round(roundRadius((cfg.home_radius_m || raw.reduce((a, b) => a + b, 0) / raw.length) / 1000) * 1000);
+  const R7 = cfg.home_radius_m || raw.reduce((a, b) => a + b, 0) / raw.length;
   const snapped = {};
   cfg.boxes.forEach((b, i) => {
     const p = snapToCircle(home, [b.lat, b.lon], R7), shift = Math.abs(raw[i] - R7);

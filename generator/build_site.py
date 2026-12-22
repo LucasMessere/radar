@@ -106,7 +106,7 @@ def game_data(plan: dict, rng: random.Random) -> tuple[dict, list]:
             crossings.append({"id": xid, "days": c["days"], "blob": blob_for((c["lat"], c["lon"]), blur, rng)})
         blocks.append({
             "id": d["id"], "name": d["name"], "lat": d["lat"], "lon": d["lon"],
-            "match_km": d["match_km"], "radius_m": round(d["radius_m"], 2),
+            "match_km": d["match_km"], "radius_m": round(d["radius_m"], 4),
             "radius_km": d["radius_km"], "crossings": crossings, **words_block(d.get("words")),
         })
     h = days[-1]

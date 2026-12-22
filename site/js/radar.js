@@ -4,7 +4,7 @@
 // the walk and her GPS position. Fills are 1-bit dither patterns (1 dot = 1 CSS pixel) whose
 // density "breathes": that is the beep, visually.
 
-import { circlePoints } from "./geo.js";
+import { circlePoint, circlePoints } from "./geo.js";
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -87,11 +87,24 @@ export class Radar {
   circlePath(c, g) {
     const ctx = this.ctx;
     const [cx, cy] = this.px(c.lat, c.lon);
+    // The circle is stored with 256 sides. Zoomed in, a side of a big circle would run metres beside
+    // the true circle, so the sides on screen are cut finer, until the gap is under a third of a pixel.
+    const n = c.pts.length - 1, W = this.canvas.width, H = this.canvas.height;
+    const gap = this.metersToPx(c.lat, c.lon, c.r) * (1 - Math.cos(Math.PI / n));
+    const cut = g < 1 || gap <= 0.3 ? 1 : Math.min(64, 2 ** Math.ceil(Math.log2(Math.sqrt(gap / 0.3))));
+    if (c.cut !== cut) { c.cut = cut; c.fine = new Map(); }
     ctx.beginPath();
+    let px = 0, py = 0;
     c.pts.forEach(([la, lo], i) => {
       const [x, y] = this.px(la, lo);
+      if (i && cut > 1 && Math.max(x, px) > -gap && Math.min(x, px) < W + gap && Math.max(y, py) > -gap && Math.min(y, py) < H + gap) {
+        if (!c.fine.has(i)) c.fine.set(i, Array.from({ length: cut - 1 }, (_, j) =>
+          circlePoint(c.lat, c.lon, c.r, (360 * (i - 1 + (j + 1) / cut)) / n)));
+        for (const p of c.fine.get(i)) ctx.lineTo(...this.px(...p));
+      }
       const X = cx + (x - cx) * g, Y = cy + (y - cy) * g;
       i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
+      px = x; py = y;
     });
     ctx.closePath();
     return [cx, cy];

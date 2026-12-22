@@ -26,6 +26,11 @@ def dest(a, az_deg: float, s: float):
     return (d["lat2"], d["lon2"])
 
 
+def exact_sides(radius_m: float) -> int:
+    """Sides needed for a drawn circle to stay within 10 cm of the true one (same as site/js/geo.js)."""
+    return max(180, math.ceil(math.pi * math.sqrt(radius_m / 0.2)))
+
+
 def circle_points(center, radius_m: float, n: int = 180):
     return [dest(center, 360.0 * k / n, radius_m) for k in range(n + 1)]
 

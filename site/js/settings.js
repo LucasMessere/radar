@@ -2,13 +2,13 @@
 // Everything is kept on this device, encrypted with the access code. Only the encrypted game
 // file is ever published (and only when the owner presses "Publish as the real game").
 import { searchPlace } from "./search.js";
-import { circlePoints } from "./geo.js";
+import { circlePoints, exactSides } from "./geo.js";
 import { autoPair, computePlan, dist } from "./puzzle/plan.js";
 import { buildGame } from "./puzzle/build.js";
 import { parsePiece, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
 import { textFr } from "./puzzle/constraints.js";
 import { openPlay } from "./play.js";
-import { radiusKey, roundRadius } from "./radius.js";
+import { radiusKey } from "./radius.js";
 import { glyph, messageText } from "./puzzle/glyphs.js";
 
 const $ = (id) => document.getElementById(id);
@@ -223,10 +223,10 @@ function renderPlaces() {
 }
 
 function homeRadius() {
-  if (state.home_radius_km > 0) return Math.round(roundRadius(state.home_radius_km) * 1000);
+  if (state.home_radius_km > 0) return state.home_radius_km * 1000;
   const bs = state.boxes.filter(has);
   if (!has(state.home) || !bs.length) return null;
-  return Math.round(roundRadius(bs.reduce((a, b) => a + dist([state.home.lat, state.home.lon], [b.lat, b.lon]), 0) / bs.length / 1000) * 1000);
+  return bs.reduce((a, b) => a + dist([state.home.lat, state.home.lon], [b.lat, b.lon]), 0) / bs.length;
 }
 
 function drawPlacesMap(fit) {
@@ -236,7 +236,7 @@ function drawPlacesMap(fit) {
   if (has(state.home)) {
     pts.push([state.home.lat, state.home.lon]);
     L.circleMarker([state.home.lat, state.home.lon], { radius: 8, color: "#d7263d", fillOpacity: 1 }).bindTooltip("Home", { permanent: true, direction: "top" }).addTo(layerP);
-    if (R) L.polyline(circlePoints(state.home.lat, state.home.lon, R, 180), { color: "#d7263d", weight: 2, dashArray: "6 6" })
+    if (R) L.polyline(circlePoints(state.home.lat, state.home.lon, R, exactSides(R)), { color: "#d7263d", weight: 2, dashArray: "6 6" })
       .bindTooltip(`Home circle ${fmtR(R / 1000)}`).addTo(layerP);
   }
   for (const b of state.boxes.filter(has)) {
@@ -264,7 +264,7 @@ function cfgFromState() {
     boxes: state.boxes.map((b) => ({ id: b.id, lat: b.lat, lon: b.lon, hint: b.hint })),
     days: state.days.map((d) => ({ id: d.id, name: d.name || d.label || d.id, lat: d.lat, lon: d.lon, box: d.box, match_km: d.match_km })),
     walk: state.walk,
-    home_radius_m: state.home_radius_km > 0 ? Math.round(roundRadius(state.home_radius_km) * 1000) : null,
+    home_radius_m: state.home_radius_km > 0 ? state.home_radius_km * 1000 : null,
   };
 }
 function missing() {
@@ -311,7 +311,7 @@ function renderCircles() {
   // map: every circle, crossings, boxes, walk
   for (const d of p.days) {
     const home = !d.box;
-    L.polyline(circlePoints(d.lat, d.lon, d.radius_m, home ? 180 : 360), { color: home ? "#d7263d" : "#2a55c9", weight: home ? 3 : 1.5 })
+    L.polyline(circlePoints(d.lat, d.lon, d.radius_m, exactSides(d.radius_m)), { smoothFactor: 0.2, color: home ? "#d7263d" : "#2a55c9", weight: home ? 3 : 1.5 })
       .bindTooltip(`${d.name} · ${fmtR(d.radius_km)}`).addTo(layerC);
     L.circleMarker([d.lat, d.lon], { radius: 4, color: home ? "#d7263d" : "#2a55c9", fillOpacity: 1 }).bindTooltip(d.name).addTo(layerC);
   }
@@ -788,7 +788,7 @@ function start() {
   $("walk-btn").onclick = computeWalk;
   $("gpx-file").onchange = (e) => { const f = e.target.files[0]; if (f) loadGpx(f); e.target.value = ""; };
   $("home-radius").onchange = (e) => {
-    const v = roundRadius(parseFloat(String(e.target.value).replace(",", ".")));
+    const v = parseFloat(String(e.target.value).replace(",", "."));
     state.home_radius_km = v > 0 ? v : null;
     e.target.value = state.home_radius_km ?? "";
     invalidate(); save(); drawPlacesMap(true);

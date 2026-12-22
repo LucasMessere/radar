@@ -1,8 +1,10 @@
 from pathlib import Path
 
+import pytest
 import yaml
 
 from generator import geo, plan
+from generator.radius import round_radius
 
 EX = Path(__file__).resolve().parent.parent / "examples"
 
@@ -32,7 +34,9 @@ def test_example_plan():
     assert not p["errors"]
     home = (p["home"]["lat"], p["home"]["lon"])
     R = p["home"]["radius_m"]
-    assert R == round(R)  # home radius to the metre (5 squares: 2.003 km)
+    raw = [geo.dist((p["home"]["lat"], p["home"]["lon"]), b["chosen"]) for b in p["boxes"]]
+    assert abs(R - sum(raw) / len(raw)) < 1e-6  # exact: only the number in the grid is rounded
+    assert p["days"][-1]["radius_km"] == round_radius(R / 1000)
     for b in p["boxes"]:
         assert abs(geo.dist(home, (b["lat"], b["lon"])) - R) < 0.01   # all boxes on the home circle
     real = [c for c in p["crossings"] if c["box"]]
@@ -68,3 +72,15 @@ def test_intersection_big_and_small_circle():
         small = geo.dest(box, az, 3600)
         pts = geo.circle_intersections(small, geo.dist(small, box), big, geo.dist(big, box))
         assert min(geo.dist(p, box) for p in pts) < 0.01
+
+
+@pytest.mark.parametrize("km", [2, 24, 110, 310, 1200])
+def test_drawn_circle_passes_through_the_box(km):
+    """The map draws circles as straight sides: whatever the radius, the line must reach the box."""
+    box = (50.48, 5.88)
+    for az in range(0, 360, 7):
+        c = geo.dest(box, az + 0.37, km * 1000)
+        r, n = geo.dist(c, box), geo.exact_sides(km * 1000)
+        k = int((geo.azimuth(c, box) % 360) / (360 / n))
+        side = [geo.dest(c, 360 * k / n, r), geo.dest(c, 360 * (k + 1) / n, r)]
+        assert geo.dist_to_polyline(box, side) < 0.15

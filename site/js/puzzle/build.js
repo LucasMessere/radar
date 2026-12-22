@@ -46,7 +46,7 @@ export async function buildGame(plan, extra = {}, { dateLock = true, test = fals
       if (c.box) forBox[c.box] = xid;
       crossings.push({ id: xid, days: c.days, blob: blobFor([c.lat, c.lon], blur) });
     }
-    blocks.push({ id: d.id, name: d.name, lat: d.lat, lon: d.lon, match_km: d.match_km, radius_m: +d.radius_m.toFixed(2),
+    blocks.push({ id: d.id, name: d.name, lat: d.lat, lon: d.lon, match_km: d.match_km, radius_m: +d.radius_m.toFixed(4),
                   radius_km: d.radius_km, crossings, ...(await wordsBlock(extra.words?.[d.id])) });
   }
   const h = days.at(-1);
