@@ -215,7 +215,10 @@ export async function suggestSpots(cfg, { reach = 600, step = 50, margin = 15, o
     await new Promise((r) => setTimeout(r));   // keep the page alive
   }
   // every pairing x every move
-  const found = [], ks = new Array(nb).fill(0), apart = 0.5 * R;
+  const found = [], ks = new Array(nb).fill(0);
+  // boxes stay at least half a radius apart, or as close as the owner already put them
+  let apart = 0.5 * R;
+  for (let a = 0; a < nb; a++) for (let b = a + 1; b < nb; b++) apart = Math.min(apart, dist(spots[a][half], spots[b][half]) - 1);
   for (let code = 0; code < nb ** nd; code++) {
     const as = [], count = new Array(nb).fill(0);
     for (let c = code, i = 0; i < nd; i++, c = Math.floor(c / nb)) { as.push(c % nb); count[c % nb]++; }

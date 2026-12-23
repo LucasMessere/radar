@@ -896,6 +896,10 @@ function start() {
   $("saved").textContent = localStorage.getItem(STORE_KEY) ? "Saved on this device" : "";
 }
 
+// the helper always asks for the newest files, so an update shows after a reload
+if ("serviceWorker" in navigator && !navigator.webdriver && location.protocol === "https:")
+  navigator.serviceWorker.register("sw.js").catch(() => { /* works without it */ });
+
 $("lock-form").onsubmit = async (e) => {
   e.preventDefault();
   const ok = await unlock($("lock-code").value);
