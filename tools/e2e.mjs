@@ -4,6 +4,7 @@
 import { chromium } from "playwright-core";
 import { readFileSync, mkdirSync } from "node:fs";
 import { radiusText } from "../site/js/radius.js";
+import { encodeTrace } from "../site/js/trace.js";
 
 const out = process.argv[2] || "e2e-shots";
 const base = process.argv[3] || "http://127.0.0.1:8765/";
@@ -11,9 +12,17 @@ const [vw, vh] = (process.argv[4] || "390x844").split("x").map(Number); // e.g. 
 mkdirSync(out, { recursive: true });
 // E2E_TEST=rehearsal plays the private rehearsal test game instead of the public example
 const NAME = process.env.E2E_TEST === "rehearsal" ? "rehearsal" : "test";
-const plan = JSON.parse(readFileSync(new URL(`../output/${NAME}/plan.json`, import.meta.url)));
-const game = JSON.parse(readFileSync(new URL(`../site/data/game.${NAME}.enc.json`, import.meta.url)));
+// E2E_PLAN / E2E_GAME: read copies instead (check-all.mjs does, because pytest rewrites the originals)
+const plan = JSON.parse(readFileSync(process.env.E2E_PLAN || new URL(`../output/${NAME}/plan.json`, import.meta.url)));
+const game = JSON.parse(readFileSync(process.env.E2E_GAME || new URL(`../site/data/game.${NAME}.enc.json`, import.meta.url)));
+// E2E_PART=tablet or phone plays one half, so both can run at the same time; default: both in a row.
+// The phone half types the key worked out from the answers; the tablet half checks the iPad shows that same key.
+const PART = process.env.E2E_PART || "both";
+if (!["both", "tablet", "phone"].includes(PART)) throw new Error("E2E_PART must be tablet, phone or both");
 const answers = game.test_answers;
+const expectedKey = encodeTrace(answers.map((a) => String(a.radius)));
+let key = expectedKey;
+const result = {};
 
 const browser = await chromium.launch({ channel: "msedge", headless: true });
 const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: Number(process.argv[5] || 2),
@@ -63,8 +72,11 @@ const step = async (k, { wrongRadius, wrongPlace, shots } = {}) => {
   await page.click("text=Chercher");
 };
 
-// the tablet plays days 1 to 7 and makes the key; ?device= forces the layout (test copy only)
 const QS = NAME === "rehearsal" ? "?test=rehearsal" : "?test=1";
+// E2E_HER_COPY=1: the folder built by make_netlify.py (test modes off, progress saved as "radar.v1")
+const KEY = process.env.E2E_HER_COPY ? "radar.v1" : `radar.${NAME}.v1`;
+if (PART !== "phone") {
+// the tablet plays days 1 to 7 and makes the key; ?device= forces the layout (test copy only)
 await page.goto(base + QS + "&device=tablet");
 await page.waitForSelector("#boot-go:not([hidden])", { timeout: 15000 });
 await shot("boot", 300);
@@ -113,13 +125,11 @@ await shot("trace", 5500);
 await page.click("text=Suivre la trace");
 await page.waitForSelector("#key-actions:not([hidden])", { timeout: 30000 });
 await shot("key", 600);
-const key = await page.getAttribute("#key-out", "data-key");
+key = await page.getAttribute("#key-out", "data-key");
 await page.click("#key-close");
 await page.reload();
 await page.waitForSelector("text=Revoir la clé", { timeout: 20000 });
 await shot("key-done", 1500);
-// E2E_HER_COPY=1: the folder built by make_netlify.py (test modes off, progress saved as "radar.v1")
-const KEY = process.env.E2E_HER_COPY ? "radar.v1" : `radar.${NAME}.v1`;
 const tablet = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
 // resume code: carry the tablet's progress to a fresh browser (empty storage) with the code only
 const resumeCode = await page.evaluate((key) => import("./js/state.js")
@@ -139,7 +149,11 @@ await Promise.all([p2.waitForEvent("load"), p2.click("#resume-go")]);
 await p2.waitForTimeout(1500);
 const moved = await p2.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
 const same = JSON.stringify(moved.found) === JSON.stringify(tablet.found);
+Object.assign(result, { clue2, keyAsExpected: key === expectedKey, tabletStage: tablet.d7, resumeCode,
+  typoRejected: /invalide/i.test(badMsg), resumeCodeWorks: same });
+}
 
+if (PART !== "tablet") {
 // the phone: only the countdown and "Utiliser une trace"; the key opens the walk, which starts at home
 const home = plan.home || plan.days[plan.days.length - 1];
 const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
@@ -200,6 +214,12 @@ await pshot("final", 1800);
 await p3.reload();
 await p3.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
 const phone = await p3.evaluate((key) => JSON.parse(localStorage.getItem(key)), process.env.E2E_HER_COPY ? KEY : KEY.replace(".v1", ".phone.v1"));
-console.log(JSON.stringify({ errors, key, clue2, tabletStage: tablet.d7, phoneBoxes: phone.boxes, phoneHome: phone.home, meVisible, recenterShown, recenterGone, oneTap,
-  phoneResumeHidden, resumeCode, typoRejected: /invalide/i.test(badMsg), resumeCodeWorks: same }));
+Object.assign(result, { phoneBoxes: phone.boxes, phoneHome: phone.home, meVisible, recenterShown, recenterGone, oneTap, phoneResumeHidden });
+}
+console.log(JSON.stringify({ errors, key, ...result }));
 await browser.close();
+// fail loudly: an error on the page, or a check that is not true
+const bad = Object.entries(result).filter(([, v]) => v === false || v === null || v === undefined).map(([k]) => k);
+if (result.oneTap && result.oneTap[1] !== 0) bad.push("oneTap");
+if (result.phoneBoxes && result.phoneBoxes.length !== plan.boxes.length) bad.push("phoneBoxes");
+if (errors.length || bad.length) { console.error("FAILED:", bad.join(", "), errors.join(" | ")); process.exitCode = 1; }

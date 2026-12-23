@@ -95,6 +95,9 @@ hold the answers.
 
 ## Checks
 
+`node tools\check-all.mjs [address]` runs every check below at the same time (about a minute and a half;
+set `SETTINGS_CODE` to the settings page code first). It must end with "ALL CHECKS PASS".
+
 `.venv\Scripts\python -m pytest -q` runs the automatic tests (solver, geometry, encryption).
 `node tools\e2e.mjs <folder> [address] [1180x820]` plays the whole test game in Edge (tablet up to
 the key, then a phone that takes the key and walks) and saves screenshots (the local server must be running).
