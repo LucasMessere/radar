@@ -812,8 +812,10 @@ function printFiles() {
   const list = (names) => names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ");
   // first a real piece of the game, to try the printer; the coloured sides are always in files of their own
   const [test, ...others] = state.pieces.j0;
-  out.push({ name: "1_test-piece.stl", what: `Print this first: the real piece ${list([test])}, alone. Try its slots with sides from the ${[...new Set(solidPiece(test).sides.map((x) => x[3]))].join(" or ")} file`,
+  out.push({ name: "1_test-piece.stl", what: `Print this first: the real piece ${list([test])}, alone`,
     pieces: [test], sig: `alone ${sig(test)}`, tris: () => P3.plate([body(test)]) });
+  out.push({ name: "1_test-edges.stl", what: `3 edges to try in the slots of the test piece. 1 notch: gap ${P3.TEST_PLAYS[0]} mm, 2 notches: ${P3.TEST_PLAYS[1]} mm, 3 notches: ${P3.TEST_PLAYS[2]} mm. Any colour`,
+    sig: `plays ${P3.TEST_PLAYS} ${S}`, tris: () => P3.plate(P3.TEST_PLAYS.map((p, i) => P3.sideSolid(S, p, i + 1))) });
   // then the rest on one plate; if some were already downloaded, only the new ones
   const todo = others.filter((n) => bodySig(state.printed.pieces[n]) !== sig(n)), names = todo.length ? todo : others;
   if (names.length) out.push({ name: "2_other-pieces.stl", what: `When the test piece is right: the ${names.length === others.length ? `${names.length} other pieces` : `${names.length} new or changed`}, ${list(names)}`,
@@ -821,7 +823,7 @@ function printFiles() {
   const colors = spare(used.flatMap((p) => p.sides.map((x) => x[3])));
   for (const c of new Set(colors)) {
     const n = colors.filter((x) => x === c).length;
-    out.push({ name: `3_sides-${c}.stl`, what: `${n} ${c} sides to glue in (one is a spare)`, sig: `sides ${n} ${P3.signature({ name: "side" }, S)}`, tris: () => P3.plate(Array(n).fill(P3.sideSolid(S)), 90) });
+    out.push({ name: `3_sides-${c}.stl`, what: `${n} ${c} sides to glue in (one is a spare)`, sig: `sides ${n} ${P3.PLAY} ${S}`, tris: () => P3.plate(Array(n).fill(P3.sideSolid(S)), 90) });
   }
   return out;
 }

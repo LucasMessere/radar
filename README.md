@@ -134,8 +134,8 @@ Netlify by hand) the game works as before, without live circles.
 
 Settings page, step 4 "Pieces": 3D view and STL files, always made from the pieces chosen in step 3
 (`site/js/pieces3d.js` makes the shapes, `pieces-view.js` shows them; three.js and manifold are in `site/vendor/`).
-`1_test-piece.stl` (the first piece, to try the printer), `2_other-pieces.stl` (the rest, on one plate), one file per colour of side.
-Sizes to adjust after the test piece are at the top of `pieces3d.js` (`FIT` = play in the slots, `GAP` = play between pieces).
+`1_test-piece.stl` (the first piece, to try the printer), `1_test-edges.stl` (sides in 3 sizes), `2_other-pieces.stl` (the rest, on one plate), one file per colour of side.
+Sizes to adjust after the test piece are at the top of `pieces3d.js` (`PLAY` = gap around a side, `FIT` = slots, `GAP` = play between pieces).
 Checks: `node tools/pieces-check.mjs <outDir> [address]`, then `python tools/check_stl.py <outDir>/stl/all.zip`.
 
 The grids are made for an A5 board (6 squares of 16 mm): `tools/make_grids_svg.py` also writes one A5 sheet per day.

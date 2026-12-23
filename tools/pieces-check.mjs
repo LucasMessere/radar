@@ -16,7 +16,7 @@ const open = async () => { await page.click("[data-tab=pieces]"); await page.wai
 const rows = () => page.$$eval("#print-list li", (l) => l.map((x) => `${x.querySelector("b").textContent}|${x.querySelector(".print__state").textContent}`));
 await open();
 const checks = {}, first = await rows();
-checks.testThenOthers = /^1_test-piece/.test(first[0]) && /^2_other-pieces/.test(first[1]) && first.length === 5 && !/blue/.test(first.join()) && first.every((r) => r.endsWith("|To print"));
+checks.testThenOthers = /^1_test-piece/.test(first[0]) && /^1_test-edges/.test(first[1]) && /^2_other-pieces/.test(first[2]) && first.length === 6 && !/blue/.test(first.join()) && first.every((r) => r.endsWith("|To print"));
 await page.locator("#view3d").screenshot({ path: `${out}/pieces-all.png` });
 await page.selectOption("#view-day", "j6"); await page.check("#view-apart"); await page.waitForTimeout(500);
 await page.locator("#view3d").screenshot({ path: `${out}/pieces-j6.png` });
@@ -32,12 +32,12 @@ await z.saveAs(`${out}/stl/all.zip`);
 checks.zipIsZip = readFileSync(`${out}/stl/all.zip`).subarray(0, 2).toString() === "PK";
 checks.allDownloaded = (await rows()).every((r) => r.endsWith("|Downloaded"));
 // two pieces swapped in on day 2 and later: only the new one must be printed again
-const what = () => page.$$eval("#print-list li", (l) => l[1].querySelector("span").textContent);
+const what = () => page.$$eval("#print-list li", (l) => l[2].querySelector("span").textContent);
 await page.click("[data-tab=puzzles]");
 for (let i = 0; i < 6; i++) await page.click("#day-j5 >> text=Add a piece");   // P5 to P9 come earlier, P10 is new
 await open();
 const later = await rows();
-checks.followsStep3 = later[1].endsWith("Changed: print again") && /P10/.test(await what());
+checks.followsStep3 = later[2].endsWith("Changed: print again") && /P10/.test(await what());
 checks.printedNotAgain = !/P[2-9]\)/.test(await what()) && later[0].endsWith("|Downloaded");
 await page.screenshot({ path: `${out}/pieces-list.png`, fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(500);

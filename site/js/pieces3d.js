@@ -9,7 +9,10 @@ export const BASE = 3, RELIEF = 0.6; // change the filament at BASE to get the d
 const ICON_UP = 0.6;                // icons stand a little above the drawing
 const FLOOR = 1.2;                  // bottom of the slots
 const GAP = 0.2;                    // taken off every side of a piece, so neighbours slide
-const FIT = 0.15;                   // play around a strip in its slot, on every side (the owner's printer: 0.15 is right)
+const FIT = 0.15;                   // the slots are this much larger than the drawn strip, on every side (0.15 alone was too tight on the owner's printer)
+export const PLAY = 0.4;            // real gap around a printed strip: the rest is taken off the strip, so printed pieces stay good
+export const TEST_PLAYS = [0.25, 0.4, 0.55];
+const FOOT = 0.2;                   // the first layers spread on the printer plate: the bottom of a strip is this much smaller
 const SIDE_W = 2.4, SIDE_INSET = 2, TAB_W = 4, TAB_D = 1.4;
 export const ICONS = {              // 8 x 8 pixels
   triangle: ["...##...", "...##...", "..####..", "..####..", ".######.", ".######.", "########", "########"],
@@ -49,9 +52,9 @@ function maker(S) {
   }
   /** A side strip with its tab, around the centre of a square; d: 0 top, 1 right, 2 bottom, 3 left. */
   function strip(d, grow = 0) {
-    const h = S / 2, out = grow ? h + 1 : h - GAP;         // the slot is open towards the outside
+    const h = S / 2, out = grow > 0 ? h + 1 : h - GAP;         // the slot is open towards the outside
     const bar = rect(-h + SIDE_INSET - grow, h - GAP - SIDE_W - grow, h - SIDE_INSET + grow, out);
-    const tab = rect(-TAB_W / 2 - grow, h - GAP - SIDE_W - TAB_D - grow, TAB_W / 2 + grow, h - GAP - SIDE_W + 0.01);
+    const tab = rect(-TAB_W / 2 - grow, h - GAP - SIDE_W - TAB_D - grow, TAB_W / 2 + grow, h - GAP - 0.5);   // well into the bar: they must stay one part
     return join([bar, tab]).rotate(-90 * d);
   }
   /** The piece seen from above, with stepped pixel corners. */
@@ -106,8 +109,14 @@ function maker(S) {
     }));
     return mesh.subtract(solid(at(join(dots), r, c), -1, 0.4));
   }
-  const part = (shape) => solid(shape, 0, BASE + RELIEF - FLOOR);
-  return { at, icon, strip, piece, part };
+  /** A coloured side to print, lying on its bottom; marks = small notches on top, to tell test sizes apart. */
+  function side(d, play = PLAY, marks = 0) {
+    const shape = strip(0, FIT - play), top = BASE + RELIEF - FLOOR, y = S / 2 - GAP;
+    let m = solid(shape, 0.4, top).add(solid(shape.offset(-FOOT, "Miter"), 0, 0.41));
+    for (let i = 0; i < marks; i++) { const x = (i - (marks - 1) / 2) * 2.6; m = m.subtract(solid(rect(x - 0.5, y - 1.2, x + 0.5, y + 1), top - 0.8, top + 1)); }
+    return m.rotate([0, 0, -90 * d]);
+  }
+  return { at, icon, strip, piece, side };
 }
 
 /** Triangles of a solid: Float32Array, 9 numbers per triangle. */
@@ -122,15 +131,15 @@ const cache = new Map();   // the same piece at the same size is only computed o
 export function pieceSolids(p, S) {
   const key = signature(p, S);
   if (!cache.has(key)) {
-    const k = maker(S), lift = (shape) => triangles(k.part(shape).translate([0, 0, FLOOR]));
+    const k = maker(S);
     cache.set(key, { body: triangles(k.piece(p.name, p)), parts: [
-      ...p.sides.map(([r, c, d, color]) => ({ color, tris: lift(k.at(k.strip(d), r, c)) }))] });
+      ...p.sides.map(([r, c, d, color]) => ({ color, tris: triangles(k.side(d).translate([(c + 0.5) * S, -(r + 0.5) * S, FLOOR])) }))] });
   }
   return cache.get(key);
 }
 const DESIGN = 5;          // change it when the shapes change: the page then says "print again"
 export const signature = (p, S) => JSON.stringify([DESIGN, p.name, p.cells, p.icons, p.sides, S]);
-export const sideSolid = (S) => { const k = maker(S); return triangles(k.part(k.strip(0))); };
+export const sideSolid = (S, play, marks) => triangles(maker(S).side(0, play, marks));
 /** Lay parts side by side on the printer plate. */
 export function plate(list, width = 170, gap = 4) {
   let x = 0, y = 0, row = 0;
