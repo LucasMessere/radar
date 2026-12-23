@@ -1,15 +1,13 @@
-// Daily grid generation (port of generator/gridgen.py): grid shape, solution, message + decoys,
-// uniqueness check, the day's rule, and clear errors when a rule blocks.
-import { PREFERENCE, candidates, check, textFr } from "./constraints.js";
-import { COLORS, Grid, SYMBOL_GLYPHS, cellName, colOf, rc, rowOf } from "./polyomino.js";
+// Daily grid generation: grid shape, solution, message + decoys, icon labels and rules of the day.
+// (The Python generator/gridgen.py is an older version, with one lasting rule a day.)
+import { candidates, check, textFr } from "./constraints.js";
+import { COLORS, Grid, cellName, colLetter, colOf, rc, rowOf } from "./polyomino.js";
 import { Problem } from "./solver.js";
 import { radiusText } from "../radius.js";
 
 export const MAX_COLS = 9, MAX_ROWS = 12;      // the most any board can take
 let maxRows = MAX_ROWS;                        // what fits on the owner's board
 export const setMaxRows = (n) => { maxRows = Math.min(MAX_ROWS, n || MAX_ROWS); };
-const COUNT_CAP = 20000;
-const RISE_TRIES = 6;   // extra tries for a day that comes out easier than the day before
 // J, minus, countdown, pin, the distance in 5 squares, km (one square): 10 visible squares
 export const DEFAULT_FORMAT = "J-{n}@{r}k";
 // decoys: at least this many of each special square in the whole grid (the message holds one)
@@ -121,206 +119,125 @@ export function assignChars(grid, holes, message, rng, minCounts = MIN_COUNTS) {
   return chars;
 }
 
-function countSolutions(grid, pieces, message, chars, cons, allowFlip, formatRule, pattern) {
-  const pr = new Problem(grid, pieces, message.length, allowFlip, cons, formatRule ? chars : null, formatRule ? pattern : null);
-  return pr.solve({ cap: COUNT_CAP, nodeLimit: 3_000_000 });
-}
+// ---------- the puzzle of a day ----------
+// Two kinds of clues:
+//  - labels: the icon of each new piece replaces the name of one column or one row ("♥" instead of "B").
+//    They stay on the board all week. An icon gets one label only, never both its row and its column.
+//  - rules of the day: 1 to 3 rules of different kinds, for that day only.
+// Labels + rules of the day leave exactly ONE way to place the pieces, whatever the visible squares read.
 
-// variety: a rule type already used on an earlier day counts as a little less nice
-// icons and coloured sides take turns: the kind of mark used more often so far counts as less nice
-const kindOf = (c) => (!c.symbol ? 0 : COLORS[c.symbol] ? 1 : -1);      // 1 = coloured side, -1 = icon
-// "ease" of a day: easy = say where an icon is (row or column); mixed = the nice, trickier rules (glued sides...).
-// On easy days an icon already placed by an earlier rule counts as less nice, so every icon gets its turn.
-const EASY = { col_has: 0, row_has: 0, col_not: 2, row_not: 2, row_pieces: 1.5, col_pieces: 1.5, side_border: 1.5, adjacent: 1.5, same_row: 2, same_col: 2 };
-const isPlace = (c) => c.type === "col_has" || c.type === "row_has";
-const easyPref = (c, used) => (EASY[c.type] ?? 4) + (kindOf(c) === 1 ? 0.6 : 0) + (isPlace(c) ? 0.4 * (used?.placed?.[c.symbol] || 0) : used?.has(c.type) ? 1 : 0);
-/** One more easy rule that is true for the solution: the icon (or else the side) told about the least so far. */
-function helperRule(sol, names, rules, rng) {
-  const placed = {}, said = new Set(rules.map((c) => JSON.stringify([c.type, c.symbol])));
-  for (const c of rules) if (isPlace(c)) placed[c.symbol] = (placed[c.symbol] || 0) + 1;
-  const pool = candidates(sol, names).filter((c) => isPlace(c) && !said.has(JSON.stringify([c.type, c.symbol])))
-    .map((c) => [(placed[c.symbol] || 0) + (kindOf(c) === 1 ? 1.5 : 0), rng.random(), c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return pool[0]?.[2] || null;
-}
-const prefOf = (c, used) => used?.easy ? easyPref(c, used) : PREFERENCE[c.type] + (used?.has(c.type) ? 1.5 : 0) + Math.max(0, kindOf(c) * (used?.lean || 0));
+const CAP = 4000;                      // arrangements listed at most before the rules of the day
+const MAX_RULES = 3;
+const AIM = { easier: 15, normal: 45, harder: 150 };   // arrangements the rules of the day should rule out
+const FAMILY = { sides_meet: "glue", sides_apart: "glue", side_border: "side", side_not_border: "side", side_visible: "side", side_not_visible: "side",
+  adjacent: "icons", not_adjacent: "icons", row_pieces: "count", col_pieces: "count" };
+const WEIGHT = { glue: 1, side: 1.5, icons: 1.6, count: 2.6 };
 
-function uniqueRules(sols, target, names, rng, allowed = null, used = null) {
-  const scored = [];
-  for (const c of candidates(target, names)) {
-    if (allowed && !allowed.has(c.type)) continue;
-    if (sols.filter((s) => check(c, s)).length === 1) scored.push([prefOf(c, used), rng.random(), c]);
+const labelOf = (c) => (c.type === "col_has" ? c.col : String(c.row));
+const wait = (used, f) => WEIGHT[f] + 0.7 * (used[f] || 0);
+
+/** One icon label for each new piece that has an icon, on a row or column still free (null when impossible). */
+function newLabels(fresh, target, labels, rng) {
+  const taken = new Set(labels.map(labelOf)), known = new Set(labels.map((c) => c.symbol)), out = [];
+  for (const p of rng.shuffle([...fresh])) {
+    const s = p.shape.symbols.map((x) => x[2]).find((x) => !COLORS[x]);
+    if (!s || known.has(s)) continue;
+    const k = target.symCells[s][0];
+    const free = rng.shuffle([{ type: "col_has", symbol: s, col: colLetter(colOf(k)) }, { type: "row_has", symbol: s, row: rowOf(k) + 1 }])
+      .filter((c) => !taken.has(labelOf(c)));
+    if (!free.length) return null;
+    out.push(free[0]); taken.add(labelOf(free[0])); known.add(s);
   }
-  scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return scored.map((t) => t[2]);
+  return out;
 }
 
-/** Which rule makes the day impossible? Returns [explain(name), blamed rules] or null. */
-function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims, shapes = 40, cols = null) {
-  // imposed: the owner's rules for this day (array)
-  const grids = [];
-  for (let i = 0; i < shapes * 3 && grids.length < shapes; i++) {
-    const g = makeShape(area, style, rng, ...minDims, cols);
-    if (g && g.area === area) grids.push(g);
+/** Rules of the day, mixed kinds, until one arrangement is left (null when three are not enough). */
+function rulesOfDay(sols, target, imposed, used, rng) {
+  const rules = [...imposed], pool = candidates(target, []).filter((c) => FAMILY[c.type]);
+  while (sols.length > 1 || !rules.length) {
+    if (rules.length >= MAX_RULES + imposed.length) return null;
+    const scored = pool.map((c) => {
+      const f = FAMILY[c.type], twice = rules.some((r) => FAMILY[r.type] === f) ? (f === "glue" ? 0.8 : 3) : 0;
+      const left = sols.filter((s) => check(c, s)).length;
+      return [left === sols.length ? Infinity : (left / sols.length + 0.25) * (wait(used, f) + twice) * (0.8 + 0.4 * rng.random()), c];
+    }).sort((a, b) => a[0] - b[0]);
+    if (!scored.length || scored[0][0] === Infinity) return null;
+    rules.push(scored[0][1]);
+    sols = sols.filter((s) => check(scored[0][1], s));
   }
-  if (!grids.length) return [() => cols
-    ? `No grid shape of ${area} squares fits ${cols} squares wide (at most ${maxRows} rows). Use fewer or smaller pieces, or a wider grid.`
-    : `No grid shape of ${area} squares fits (at most ${maxRows} x ${MAX_COLS}). Use fewer or smaller pieces.`, []];
-  const possible = (rules) => grids.some((g) => new Problem(g, pieces, H, allowFlip, rules).solve({ cap: 1, rng, nodeLimit: 60000 }).solutions.length);
-  if (!possible([])) return [() => "Even without any rule, the pieces do not fit the grid shapes tried.", []];
-  const rules = [...prev, ...imposed];
-  const alone = rules.filter((c) => !possible([c]));
-  if (alone.length) return [(name) => `This rule is impossible on its own with these pieces: ${alone.map((c) => `"${name(c)}"`).join("; ")}.`, alone];
-  for (let k = 1; k < rules.length; k++) {
-    if (!possible(rules.slice(0, k + 1))) {
-      const bad = rules[k], earlier = rules.slice(0, k);
-      for (const c of earlier) if (!possible([c, bad])) return [(name) => `The rule "${name(bad)}" clashes with the earlier rule "${name(c)}" (they cannot both be true). Change or remove one of them.`, [c, bad]];
-      return [(name) => `The rule "${name(bad)}" cannot be true together with the earlier rules (${earlier.map(name).join("; ")}). Change or remove it.`, rules.slice(0, k + 1)];
-    }
-  }
-  return null;
+  return rules;
 }
 
-/** One day: try up to `attempts` grids, keep up to `pool` valid ones, return the best.
- *  imposed: the owner's rules for this day (one rule object or an array). allowed: Set of rule
- *  types the generator may pick by itself (null = any). */
+/** One day: draw grids until `pool` good ones are found (or `attempts` draws), keep the one closest to the difficulty asked. */
 export function generateDay(o) {
-  const { dayId, pieces, message, pattern, prev, rng, style = "mixed", allowFlip = false,
-          formatRule = true, attempts = 1500, pool = 6, minDifficulty = 0, minCounts, minDims = [3, 3],
-          auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", cols = null, easy = false, extra = 0, log = () => {} } = o;
-  const used = new Set(prev.map((c) => c.type));
-  used.lean = prev.reduce((a, c) => a + kindOf(c), 0);
-  used.easy = easy; used.placed = {};
-  for (const c of prev) if (isPlace(c)) used.placed[c.symbol] = (used.placed[c.symbol] || 0) + 1;
-  const imposed = o.imposed == null ? [] : [].concat(o.imposed);
-  const H = message.length;
-  // blocked squares: no piece may cover them, so they stay visible (they carry no character)
-  const area = pieces.reduce((a, p) => a + p.area, 0) + H + blocked;
-  const wanted = easy ? 3 : level === "harder" ? pool + 4 : pool;      // easy days: many rules, so valid grids are rarer
-  const names = pieces.map((p) => p.name);
-  const base = [...prev, ...imposed];
-  const name = (c) => textFr(c, labels);
-  let lastReason = "no grid shape found", notEnough = null;
-  const found = [];
-  for (let attempt = 0; attempt < attempts && found.length < wanted; attempt++) {
+  const { dayId, pieces, fresh, message, labels, used, rng, style = "mixed", imposed = [], minCounts, minDims = [3, 3], blocked = 0,
+          level = "normal", cols = null, attempts = 1500, pool = 5 } = o;
+  const H = message.length, area = pieces.reduce((a, p) => a + p.area, 0) + H + blocked, found = [];
+  let reason = `no grid shape of ${area} squares fits (at most ${maxRows} rows)`;
+  for (let n = 0; n < attempts && found.length < pool; n++) {
     const full = makeShape(area, style, rng, ...minDims, cols);
     if (!full || full.area !== area) continue;
+    // blocked squares: no piece may cover them, so they stay visible (they carry no character)
     const blockedCells = blocked ? rng.shuffle([...full.cells]).slice(0, blocked).sort((a, b) => a - b) : [];
     const grid = blocked ? new Grid(full.cells.filter((k) => !blockedCells.includes(k))) : full;
-    const draw = new Problem(grid, pieces, H, allowFlip, base).solve({ cap: 1, rng, nodeLimit: 6000 });
-    if (!draw.solutions.length) { lastReason = "no placement satisfies the earlier rules on the shapes tried"; continue; }
-    const target = draw.solutions[0];
+    const draw = new Problem(grid, pieces, H, false, [...labels, ...imposed]).solve({ cap: 1, rng, nodeLimit: 4000 });
+    if (!draw.solutions.length) { reason = imposed.length ? "your rules and the icon labels do not fit together" : "the icon labels do not fit the grids tried"; continue; }
+    const target = draw.solutions[0], more = newLabels(fresh, target, labels, rng);
+    if (!more) { reason = "no free row or column for the new icon"; continue; }
+    const all = [...labels, ...more, ...imposed];
+    const open = new Problem(grid, pieces, H, false, all).solve({ cap: CAP, nodeLimit: 300_000 });
+    if (open.aborted || open.truncated) { reason = "too many arrangements"; continue; }
+    const rules = rulesOfDay(open.solutions, target, imposed, used, rng);
+    if (!rules) { reason = "three rules are not enough"; continue; }
+    const inForce = [...labels, ...more, ...rules];
+    const fin = new Problem(grid, pieces, H, false, inForce).solve({ cap: 2 });
+    if (fin.count !== 1) throw new Error("internal error: the rules did not leave exactly one arrangement");
     const chars = assignChars(grid, target.holes, message, rng, minCounts);
-    const before = countSolutions(grid, pieces, message, chars, base, allowFlip, formatRule, pattern);
-    if (before.aborted || before.truncated) { lastReason = "too many solutions (grid too loose)"; continue; }
-    const sols = before.solutions;
-    let rule, alts, extras = [];
-    if (imposed.length) {
-      rule = imposed[0]; extras = imposed.slice(1); alts = [];
-      if (sols.length > 1) {
-        const fixes = uniqueRules(sols, target, names, rng, allowed, used);
-        lastReason = `your rules leave ${sols.length} solutions`;
-        if (!fixes.length) continue;
-        if (!auto) { if (!notEnough || sols.length < notEnough[0]) notEnough = [sols.length, fixes]; continue; }
-        alts = fixes.slice(1); extras = [...extras, fixes[0]];
-      }
-    } else {
-      if (sols.length < 2) { lastReason = "already unique without a new rule"; continue; }
-      const scored = uniqueRules(sols, target, names, rng, allowed, used);
-      if (!scored.length) { lastReason = `${sols.length} solutions and no single new rule makes it unique`; continue; }
-      rule = scored[0]; alts = scored.slice(1);
-    }
-    for (let i = 0; i < extra; i++) {
-      const more = helperRule(target, names, [...prev, rule, ...extras], rng);
-      if (more) extras = [...extras, more];
-    }
-    const rules = [...prev, rule, ...extras];
-    const fin = countSolutions(grid, pieces, message, chars, rules, allowFlip, formatRule, pattern);
-    if (fin.count !== 1) throw new Error("internal error: the rule did not make the grid unique");
     for (const k of blockedCells) chars.set(k, "■");
-    found.push({ dayId, grid: full, blocked: blockedCells, chars, solution: fin.solutions[0], message, constraint: rule, extraRules: extras,
-                 allConstraints: rules, difficulty: fin.nodes, solutionsBefore: sols.length, alternatives: alts });
+    found.push({ dayId, grid: full, blocked: blockedCells, chars, solution: fin.solutions[0], message, rules, newLabels: more, labels: [...labels, ...more],
+                 allConstraints: inForce, solutionsBefore: open.count });
   }
-  if (!found.length) {
-    if (notEnough) {
-      const [count, fixes] = notEnough;
-      throw new RuleError(`${dayId}: your rules (${imposed.map(name).join("; ")}) are not enough: at best it still leaves ${count} solutions. ` +
-        `Together with yours, any of these would make it unique: ${fixes.slice(0, 6).map(name).join("; ")}. ` +
-        "Tick \"add a rule automatically\" to keep yours and add the best one, or remove your rule.");
-    }
-    if (lastReason.startsWith("no placement")) {
-      const b = diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, minDims, 40, cols);
-      if (b) {
-        const [explain, blamed] = b;
-        const E = blamed.some((c) => imposed.includes(c)) ? RuleError : Error;
-        throw new E(`${dayId}: 0 solutions. ${explain(name)}`);
-      }
-    }
-    throw new Error(`${dayId}: could not make a unique grid (${lastReason}).`);
-  }
-  // nicest rule type first; then by the level asked: easier = easiest grid found,
-  // normal = middle one (at least yesterday's difficulty when possible), harder = hardest
-  const pref = (d) => prefOf(d.constraint, used);
-  const top = found.filter((d) => pref(d) === Math.min(...found.map(pref)));
-  top.sort((a, b) => a.difficulty - b.difficulty);
-  let best;
-  if (level === "easier") best = top[0];
-  else if (level === "harder") best = top.at(-1);
-  else {
-    // harder than yesterday comes first, even if it needs a less nice rule type
-    const rising = top.filter((d) => d.difficulty > minDifficulty);
-    const risingAny = found.filter((d) => d.difficulty > minDifficulty).sort((a, b) => a.difficulty - b.difficulty);
-    const pick = rising.length ? rising : risingAny.length ? risingAny : top;
-    best = pick[Math.floor((pick.length - 1) / 2)];
-  }
-  log(`${dayId}: ${found.length} valid grid(s), kept ${best.grid.rows}x${best.grid.cols}, ${best.solutionsBefore} solutions before the rule, difficulty ${best.difficulty}`);
-  return best;
+  if (!found.length) return { reason };
+  const off = (d) => Math.abs(Math.log(d.solutionsBefore / AIM[level]));
+  return found.sort((a, b) => off(a) - off(b))[0];
 }
 
-/** Every day in order (rules accumulate). If a day gets stuck, restart the chain.
- *  days: [{id, pieces:[Piece], message, pattern, constraint?}] */
-export function generateAll(days, rng, { style = "mixed", allowFlip = false, formatRule = true, restarts = 12,
-                                         auto = false, labels = {}, minCounts, allowed = null, cols = null, log = () => {} } = {}) {
-  let last = null;
-  for (let attempt = 0; attempt < restarts; attempt++) {
-    if (attempt) log(`restarting the whole chain (try ${attempt + 1}/${restarts}): ${last.message}`);
-    const out = [];
-    let prev = [], md = 0, dims = [3, 3];
-    try {
-      for (const d of days) {
-        const level = d.level || "normal";
-        const one = (lv = level) => generateDay({ dayId: d.id, pieces: d.pieces, message: d.message, pattern: d.pattern, prev, rng,
-          style: d.style || style, allowFlip, imposed: d.constraints || d.constraint || null, formatRule, minDifficulty: md,
-          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: lv, cols, easy: !!d.easy, extra: d.extra || 0, log });
-        // difficulty must rise day after day: a day easier than yesterday is made again (a few tries),
-        // keeping the first one that is harder, else the hardest found (the owner sees a warning)
-        let r = one();
-        for (let t = 0; t < (d.easy ? 2 : RISE_TRIES) && level !== "easier" && out.length && r.difficulty <= md; t++) {
-          log(`${d.id}: difficulty ${r.difficulty} is not above yesterday's ${md}, trying again`);
-          const again = one("harder");
-          if (again.difficulty > r.difficulty) r = again;
-        }
-        out.push(r);
-        prev = r.allConstraints; md = r.difficulty; dims = [r.grid.rows, r.grid.cols];
+/** Every day in order. If a day gets stuck (the labels of the first days leave it no room), start the week again.
+ *  days: [{id, pieces:[Piece], message, constraints?, blocked?, level?}] */
+export function generateAll(days, rng, { style = "mixed", restarts = 40, cols = null, minCounts, log = () => {} } = {}) {
+  const stuck = {};
+  for (let t = 0; t < restarts; t++) {
+    const out = [], used = {};
+    let labels = [], dims = [3, 3];
+    for (const [k, d] of days.entries()) {
+      const before = k ? new Set(days[k - 1].pieces.map((p) => p.name)) : new Set();
+      const r = generateDay({ dayId: d.id, pieces: d.pieces, fresh: d.pieces.filter((p) => !before.has(p.name)), message: d.message, labels, used, rng,
+        style: d.style || style, imposed: d.constraints || [], minCounts, minDims: dims, blocked: d.blocked || 0, level: d.level || "normal", cols,
+        attempts: k < 5 ? 400 : 900 });
+      if (r.reason) {
+        stuck[d.id] = (stuck[d.id] || 0) + 1;
+        log(`${d.id}: ${r.reason}, starting the week again (${t + 1})`);
+        // the owner's own rules on an early day fail again and again: say so instead of trying for minutes
+        if (d.constraints?.length && stuck[d.id] >= 8) throw new RuleError(`${d.id}: ${r.reason}. Change or remove one of your rules for that day.`);
+        break;
       }
-      return out;
-    } catch (e) {
-      if (e instanceof RuleError) throw e;
-      last = e;
+      log(`${d.id}: ${r.grid.rows} rows, ${r.solutionsBefore} arrangements before the rules of the day, 1 after`);
+      out.push(r); labels = r.labels; dims = [r.grid.rows, 3];
+      for (const c of r.rules) used[FAMILY[c.type]] = (used[FAMILY[c.type]] || 0) + 1;
     }
+    if (out.length === days.length) return out;
   }
-  throw new Error(`gave up after ${restarts} restarts: ${last.message}`);
+  throw new Error("no complete week found. Press “Other puzzles” to try again.");
 }
 
-/** JSON for one generated day (same shape as the Python grids.json). */
-export function dayToJson(r, labels) {
+/** JSON for one generated day. */
+export function dayToJson(r, names) {
+  const text = (l) => l.map((c) => textFr(c, names)), map = (l) => Object.fromEntries(l.map((c) => [labelOf(c), c.symbol]));
   return {
-    id: r.dayId, grid: r.grid.toText(), rows: r.grid.rows, cols: r.grid.cols, blocked: (r.blocked || []).map(cellName),
+    id: r.dayId, grid: r.grid.toText(), rows: r.grid.rows, cols: r.grid.cols, blocked: r.blocked.map(cellName),
     chars: Object.fromEntries([...r.chars].map(([k, ch]) => [cellName(k), ch])),
-    message: r.message, solution: r.solution.toDict(), constraint: r.constraint, constraints: r.allConstraints,
-    extra_rules: r.extraRules, difficulty: r.difficulty, solutions_before: r.solutionsBefore,
-    alternatives: r.alternatives.slice(0, 10),
-    rule_fr: [r.constraint, ...r.extraRules].map((c) => textFr(c, labels)).join(" + "),
-    rules_fr: r.allConstraints.map((c) => textFr(c, labels)),
-    alternatives_fr: r.alternatives.slice(0, 10).map((c) => textFr(c, labels)),
+    message: r.message, solution: r.solution.toDict(), constraints: r.allConstraints,
+    labels: map(r.labels), new_labels: map(r.newLabels), difficulty: r.solutionsBefore, solutions_before: r.solutionsBefore,
+    rule_fr: text(r.rules).join(" + "), rules_fr: text(r.rules), labels_fr: text(r.labels),
   };
 }

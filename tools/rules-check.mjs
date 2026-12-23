@@ -1,5 +1,5 @@
 // Second opinion on the puzzles of an exported game: recomputes the coloured-side rules with separate code, on
-// every way to place the pieces (solver without rules), and checks that exactly one placement obeys them.
+// every way to place the pieces with the icon labels only, and checks that exactly one placement obeys them.
 // Usage: node tools/rules-check.mjs <exported-game.json> [days, default 5: the last days are long]
 import { readFileSync } from "node:fs";
 import { Grid, parseCellName, parsePiece } from "../site/js/puzzle/polyomino.js";
@@ -33,13 +33,13 @@ function holds(c, sol, cells) {
 let ok = true;
 for (const d of days.slice(0, Number(process.argv[3] || 5))) {
   const free = Object.keys(d.chars).filter((n) => !(d.blocked || []).includes(n)), grid = new Grid(free.map(parseCellName));
-  const chars = new Map(free.map((n) => [parseCellName(n), d.chars[n]])), digit = new Set("0123456789");
-  const pattern = [...d.message].map((ch, i) => (i > 3 && digit.has(ch) ? digit : new Set([ch])));
-  const all = new Problem(grid, d.pieces.map((p) => lib[p]), d.message.length, false, [], chars, pattern).solve({ cap: 200000, nodeLimit: 2e7 });
+  const chars = new Map(free.map((n) => [parseCellName(n), d.chars[n]]));
+  const labels = d.constraints.filter((c) => /^(col|row)_has$/.test(c.type));   // too many arrangements to list without them
+  const all = new Problem(grid, d.pieces.map((p) => lib[p]), d.message.length, false, labels).solve({ cap: 200000, nodeLimit: 2e7 });
   const cells = new Set(grid.cells.map((k) => key([Math.floor(k / 16), k % 16])));
   const good = all.solutions.filter((s) => d.constraints.every((c) => holds(c, s, cells)));
   const same = good.length === 1 && good[0].holes.map((k) => chars.get(k)).join("") === d.message;
   if (all.aborted || all.truncated) console.log(d.id, "too many placements to list: not checked");
-  else { console.log(d.id, `${all.count} placements without rules, ${good.length} with`, same ? "ok" : "WRONG"); ok &&= same; }
+  else { console.log(d.id, `${all.count} arrangements with the icon labels only, ${good.length} with`, same ? "ok" : "WRONG"); ok &&= same; }
 }
 process.exit(ok ? 0 : 1);

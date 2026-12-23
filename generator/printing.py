@@ -28,7 +28,12 @@ INK = HexColor("#14161f")
 SIGNAL = HexColor("#d7263d")
 PAPER = HexColor("#f3ecdc")
 SIDE_COLORS = {"red": "#d7263d", "blue": "#1b66d2", "yellow": "#e0a100", "green": "#1f9d55"}
-GLYPH_TO_SYMBOL = {"▲": "triangle", "●": "circle", "—": "dash", "✚": "cross", "★": "star", "♥": "heart", "◆": "diamond"}
+GLYPH_TO_SYMBOL = {"▲": "triangle", "●": "circle", "—": "dash", "✚": "cross", "★": "star", "♥": "heart", "◆": "diamond", "☾": "moon", "♪": "note", "⚡": "bolt"}
+PIXELS = {   # as in site/js/pieces3d.js
+    "moon": ["..####..", ".####...", "####....", "###.....", "###.....", "####..##", ".######.", "..####.."],
+    "note": ["...#####", "...#####", "...#...#", "...#...#", "...#...#", ".###.###", "####.###", ".##...#."],
+    "bolt": ["....###.", "...###..", "..###...", ".######.", "...###..", "..###...", ".###....", ".#......"],
+}
 
 
 # ---------------- symbols (vector, so no font needs those glyphs) ----------------
@@ -48,6 +53,11 @@ def symbol_path(sym: str, cx: float, cy: float, size: float):
         return [[(cx - t, cy - h), (cx + t, cy - h), (cx + t, cy - t), (cx + h, cy - t), (cx + h, cy + t),
                  (cx + t, cy + t), (cx + t, cy + h), (cx - t, cy + h), (cx - t, cy + t), (cx - h, cy + t),
                  (cx - h, cy - t), (cx - t, cy - t)]]
+    if sym in PIXELS:
+        u = size / 8
+        return [[(cx - h + i * u, cy + h - j * u), (cx - h + (i + 1) * u, cy + h - j * u),
+                 (cx - h + (i + 1) * u, cy + h - (j + 1) * u), (cx - h + i * u, cy + h - (j + 1) * u)]
+                for j, row in enumerate(PIXELS[sym]) for i, ch in enumerate(row) if ch == "#"]
     if sym == "diamond":
         return [[(cx, cy - h), (cx + h, cy), (cx, cy + h), (cx - h, cy)]]
     if sym == "heart":
@@ -520,7 +530,7 @@ def make_solutions(grids, out: Path):
         c.setFont(FONT, 14)
         c.drawString(15 * mm, y, "Pieces: " + ", ".join(day["pieces"]))
         y -= 7 * mm
-        c.drawString(15 * mm, y, "Rules in force (the last one is today's photo card):")
+        c.drawString(15 * mm, y, "Rules of the day (the icon labels are on the board):")
         for k, rtxt in enumerate(day["rules_fr"], 1):
             y -= 6 * mm
             draw_rich(c, 20 * mm, y, f"{k}. {rtxt}", 14)

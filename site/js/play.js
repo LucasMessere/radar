@@ -44,7 +44,7 @@ export function openPlay(day, k, lib, onSolved) {
   const dlg = el("dialog", { class: "play", "aria-labelledby": "play-h" });
   const timer = el("span", { class: "play__time", "aria-label": "Time" }, "0:00");
   const status = el("p", { class: "play__status", role: "status" });
-  const board = svgEl("svg", { viewBox: `-2 -2 ${day.cols * 40 + 4} ${day.rows * 40 + 4}`, class: "play__board", role: "application",
+  const board = svgEl("svg", { viewBox: `-34 -34 ${day.cols * 40 + 36} ${day.rows * 40 + 36}`, class: "play__board", role: "application",
                                "aria-label": "Grid: tap a square to place the selected piece there" });
   const tray = el("div", { class: "play__tray", role: "group", "aria-label": "Pieces" });
   const rot = el("button", { class: "btn btn--small btn--ghost", type: "button", onclick: () => rotate() }, "Rotate (R)");
@@ -128,6 +128,11 @@ export function openPlay(day, k, lib, onSolved) {
   function draw() {
     board.replaceChildren();
     const own = owner(), S = 40;
+    // names of the columns and rows; an icon replaces the name it was given
+    const name = (l, x, y) => { const s = day.labels?.[l];
+      board.append(svgEl("text", { x, y, "text-anchor": "middle", "font-size": s ? 26 : 22, "font-family": "VT323, monospace", fill: s ? "var(--signal)" : "var(--ink)", "data-label": l }, s ? SYMBOL_GLYPHS[s] : l)); };
+    for (let c = 0; c < day.cols; c++) name(String.fromCharCode(65 + c), c * S + S / 2, -10);
+    for (let r = 0; r < day.rows; r++) name(String(r + 1), -18, r * S + S * 0.68);
     for (const c of cells) {
       const x = colOf(c) * S, y = rowOf(c) * S;
       if (blocked.has(c)) {
@@ -194,9 +199,9 @@ export function openPlay(day, k, lib, onSolved) {
 
   dlg.append(
     el("div", { class: "play__head" }, el("h2", { id: "play-h" }, `Day ${k + 1}: your turn`), timer, close),
-    el("details", { class: "play__rules", open: true }, el("summary", {}, `Rules in force (${day.rules_fr.length})`),
+    el("details", { class: "play__rules", open: true }, el("summary", {}, `Rules of the day (${day.rules_fr.length})`),
       el("ul", {}, day.rules_fr.map((r) => el("li", {}, r)))),
-    el("p", { class: "hint" }, `Place every piece. ${blocked.size ? "Dark squares are blocked. " : ""}The squares left visible must read ${day.message.slice(0, 3)}, a pin, the distance and km.`),
+    el("p", { class: "hint" }, `Place every piece. A red icon beside the grid: this icon must be in that row or column. ${blocked.size ? "Dark squares are blocked. " : ""}The squares left visible must read ${day.message.slice(0, 3)}, a pin, the distance and km.`),
     board, status, tray, el("div", { class: "row" }, rot, clear));
   document.body.append(dlg);
   draw();

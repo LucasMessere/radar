@@ -7,7 +7,7 @@ Usage (from the src folder):
 puzzles: step 3 "Generate puzzles" done); a grids.json from `python -m generator grids` works too.
 
 For each day, at actual size (squares as chosen on the settings page, 16 mm by default):
-  J-6_A5.svg        the sheet for the A5 board: grid on the right, the rules in force on the left
+  J-6_A5.svg        the sheet for the A5 board: grid on the right, the rules of the day on the left
   J-6_grid.svg      what she gets: every square and its character (decoys included)
   J-6_solution.svg  the same grid with the pieces placed: one group per piece (its colour, outline
                     and coloured sides), and the 10 squares that stay visible in red
@@ -37,8 +37,8 @@ TINTS = ["#d2eaf5", "#ffe29a", "#d3e5c5", "#facecd", "#ebe1f1", "#fbdac0", "#dcf
          "#e1f4d1", "#ffdfeb", "#e5f3ff", "#eedac7"]
 COLORS = {"red": "#d7263d", "blue": "#1b66d2", "yellow": "#e0a100", "green": "#1f9d55"}   # as in polyomino.js
 SIDE = 3.0                        # mm: width of a coloured side
-SYMBOLS = {"triangle": "▲", "circle": "●", "dash": "—", "cross": "✚", "star": "★", "heart": "♥", "diamond": "◆"}
-SHAPE_SYMBOLS = {"^": "triangle", "o": "circle", "-": "dash", "+": "cross", "*": "star", "v": "heart", "d": "diamond"}
+SYMBOLS = {"triangle": "▲", "circle": "●", "dash": "—", "cross": "✚", "star": "★", "heart": "♥", "diamond": "◆", "moon": "☾", "note": "♪", "bolt": "⚡\ufe0e"}
+SHAPE_SYMBOLS = {"^": "triangle", "o": "circle", "-": "dash", "+": "cross", "*": "star", "v": "heart", "d": "diamond", "m": "moon", "n": "note", "z": "bolt"}
 # map pin in a 1 x 1 square (same shape as site/js/puzzle/glyphs.js)
 PIN_PATH = "M.5 .87L.29 .52A.235 .235 0 1 1 .71 .52Z M.415 .395a.085 .085 0 1 0 .17 0a.085 .085 0 1 0 -.17 0Z"
 
@@ -181,7 +181,7 @@ def grid_svgs(day: dict, lib: dict) -> tuple[str, str]:
 
 
 def a5_svg(day: dict, grid: str) -> str:
-    """A5 portrait sheet: nothing under the clip, the grid at the right, every rule in force at the left."""
+    """A5 portrait sheet: nothing under the clip, the grid at the right, the rules of the day at the left (the icon labels go on the board)."""
     gw, gh = day["cols"] * CELL, day["rows"] * CELL
     x0, y0 = A5_W - MARGIN - gw, CLIP + 7
     if y0 + gh > A5_H - 3:
@@ -193,8 +193,8 @@ def a5_svg(day: dict, grid: str) -> str:
     size, lines, y = 6.0, [], y0 + 5
     chars = max(8, int(room / (size * 0.4)))
     rules = day.get("rules_fr") or []
-    for k, rule in enumerate(rules):
-        color = SIGNAL if k >= len(rules) - 1 - len(day.get("extra_rules") or []) else INK    # today's new rule in red
+    for rule in rules:
+        color = INK
         for line in textwrap.wrap(rule, chars):
             lines.append(f'<text x="{MARGIN}" y="{y:.1f}" font-family="VT323" font-size="{size}" fill="{color}">{escape(line)}</text>')
             y += size * 0.95
@@ -259,8 +259,9 @@ def answers(days: list[dict], lib: dict) -> str:
     for d in days:
         out += ["", "=" * 60, f"{code(d)}   {d['rows']} rows x {d['cols']} columns",
                 f"Visible squares read: {message_text(d['message'])}   ({', '.join(d['solution']['holes'])})",
-                f"Rule for the photo card: {d.get('rule_fr', '')}",
-                "Every rule in force: " + "; ".join(d.get("rules_fr") or []),
+                "New icon labels, in this envelope (they stay all week): " + ", ".join(f"{SYMBOLS[s]} on {n}" for n, s in (d.get("new_labels") or {}).items()),
+                "All icon labels in force: " + ", ".join(f"{SYMBOLS[s]} on {n}" for n, s in (d.get("labels") or {}).items()),
+                "Rules of the day (this day only): " + "; ".join(d.get("rules_fr") or []),
                 "Pieces:"]
         for p in d["solution"]["pieces"]:
             label = lib.get(p["piece"], {}).get("label", "")

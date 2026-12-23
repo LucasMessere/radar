@@ -218,3 +218,6 @@ input[type="checkbox"] { width: 24px; min-height: 24px; height: 24px; accent-col
   .print__state { grid-column: 1; grid-row: 2; text-align: left; }
   .steps .step b { display: none; }
 }
+
+.stamp--label { transform: none; margin-right: 8px; }
+.card__rule .stamp--small { margin-right: 8px; }

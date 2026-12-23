@@ -93,7 +93,7 @@ address. Delete that site afterwards.
 `.venv\Scripts\python tools\make_grids_svg.py <the exported file>` writes `output\grids-svg\`: for each
 day `J-6_grid.svg` (what she gets) and `J-6_solution.svg` (pieces placed, the 10 visible squares
 in red), at actual size (20 mm squares), one named group per kind of thing; plus `pieces.svg` and
-`answers.txt` (visible squares, photo-card rule, where each piece goes, holder size). Private: they
+`answers.txt` (visible squares, icon labels, rules of the day, where each piece goes, holder size). Private: they
 hold the answers.
 
 ## Checks
@@ -114,6 +114,9 @@ Leaflet, geographiclib.
 
 Each piece has 1 or 2 coloured sides (red, blue, yellow, green), listed in `PIECE_LIB` in `site/js/settings.js`.
 Some also carry an icon. The Python `grids` command still uses icons only.
+Each new piece brings an icon label: its icon replaces the name of one row or column on the board, all week.
+Each day also has 1 to 3 rules for that day only. Together they leave exactly one arrangement, whatever the
+visible squares read. (The Python `grids` command still works the old way, with one lasting rule a day.)
 `node tools/rules-check.mjs <exported-game.json>` recounts the solutions with separate code.
 
 ## Live link iPad -> phone

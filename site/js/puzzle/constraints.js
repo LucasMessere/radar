@@ -92,12 +92,6 @@ export function check(c, sol) {
 }
 export const checkAll = (cs, sol) => cs.every((c) => check(c, sol));
 
-// Preference when several rules work: symbol rules first, "cell stays visible" last (gives a lot away).
-// Coloured sides come before everything.
-export const PREFERENCE = { sides_meet: -1, sides_apart: -1, side_visible: -0.5, side_border: -0.5, side_not_border: 0, side_not_visible: 0, col_has: 0, row_has: 0, row_pieces: 0, col_pieces: 0, same_row: 1, same_col: 1, adjacent: -0.75,
-  pieces_touch: 1, col_not: 2, row_not: 2, not_adjacent: 0.5, pieces_apart: 2, cell_is: 3, piece_not_edge: 3,
-  piece_touches_edge: 3, cell_visible: 5 };
-
 /** Every rule that is TRUE for this solution (the day's rule is picked among them). */
 export function candidates(sol, pieceNames) {
   const out = [], g = sol.grid;
@@ -165,7 +159,7 @@ export function textFr(c, labels = {}) {
     const t = {
       sides_meet: same ? `deux côtés ${col}s sont collés l'un à l'autre` : `${one} est collé à un côté ${col2}`,
       sides_apart: same ? `les côtés ${col}s ne sont jamais collés entre eux` : `${none} n'est collé à un côté ${col2}`,
-      side_border: `${one} est au bord de la grille`, side_not_border: `${none} n'est au bord de la grille`,
+      side_border: `${one} est au bord de la grille (ou d'un trou)`, side_not_border: `${none} n'est au bord de la grille (ni d'un trou)`,
       side_visible: `${one} donne sur une case visible`, side_not_visible: `${none} ne donne sur une case visible`,
       col_has: `${one} en colonne ${c.col}`, row_has: `${one} en ligne ${c.row}`,
       col_not: `${none} en colonne ${c.col}`, row_not: `${none} en ligne ${c.row}`, cell_is: `${one} sur la case ${c.cell}`,
@@ -177,11 +171,11 @@ export function textFr(c, labels = {}) {
   return ({
     col_has: `${g} en colonne ${c.col}`, row_has: `${g} en ligne ${c.row}`,
     col_not: `pas de ${g} en colonne ${c.col}`, row_not: `pas de ${g} en ligne ${c.row}`,
-    cell_is: `${a} est en ${c.cell}`, adjacent: `${a} touche ${b}`, not_adjacent: `${a} ne touche pas ${b}`,
+    cell_is: `${a} est en ${c.cell}`, adjacent: `${a} et ${b} sont côte à côte`, not_adjacent: `${a} et ${b} ne sont pas côte à côte`,
     same_row: `${a} et ${b} sont sur la même ligne`, same_col: `${a} et ${b} sont dans la même colonne`,
     piece_touches_edge: `la pièce ${piece} touche le bord`, piece_not_edge: `la pièce ${piece} ne touche pas le bord`,
     cell_visible: `la case ${c.cell} reste visible`,
-    row_pieces: `${c.n} pièce${c.n > 1 ? "s" : ""} en ligne ${c.row}`, col_pieces: `${c.n} pièce${c.n > 1 ? "s" : ""} en colonne ${c.col}`,
+    row_pieces: `${c.n} pièce${c.n > 1 ? "s passent" : " passe"} par la ligne ${c.row}`, col_pieces: `${c.n} pièce${c.n > 1 ? "s passent" : " passe"} par la colonne ${c.col}`,
     pieces_touch: `la pièce ${piece} touche la pièce ${piece2}`, pieces_apart: `la pièce ${piece} ne touche pas la pièce ${piece2}`,
   })[c.type] || JSON.stringify(c);
 }

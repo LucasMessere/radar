@@ -16,6 +16,9 @@ export const ICONS = {              // 8 x 8 pixels
   circle: ["..####..", ".######.", "########", "########", "########", "########", ".######.", "..####.."],
   heart: [".##..##.", "########", "########", "########", ".######.", "..####..", "...##...", "........"],
   diamond: ["...##...", "..####..", ".######.", "########", "########", ".######.", "..####..", "...##..."],
+  moon: ["..####..", ".####...", "####....", "###.....", "###.....", "####..##", ".######.", "..####.."],
+  note: ["...#####", "...#####", "...#...#", "...#...#", "...#...#", ".###.###", "####.###", ".##...#."],
+  bolt: ["....###.", "...###..", "..###...", ".######.", "...###..", "..###...", ".###....", ".#......"],
   cross: ["..####..", "..####..", "########", "########", "########", "########", "..####..", "..####.."],
   star: ["...##...", "...##...", "########", ".######.", "..####..", ".######.", "###..###", "##....##"],
 };
@@ -126,7 +129,7 @@ export function pieceSolids(p, S) {
   }
   return cache.get(key);
 }
-const DESIGN = 2;          // change it when the shapes change: the page then says "print again"
+const DESIGN = 3;          // change it when the shapes change: the page then says "print again"
 export const signature = (p, S) => JSON.stringify([DESIGN, p.name, p.cells, p.icons, p.sides, S]);
 export const sideSolid = (S) => { const k = maker(S); return triangles(k.part(k.strip(0))); };
 /** Two squares with an icon and one side slot, plus the side: to try the printer. */

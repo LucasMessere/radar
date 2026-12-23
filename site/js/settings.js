@@ -20,20 +20,20 @@ const DAY_IDS = ["j6", "j5", "j4", "j3", "j2", "j1"];
 const ALL_IDS = [...DAY_IDS, "j0"];
 const BOX_IDS = ["A", "B", "C"];
 const PIECE_LIB = {
-  // shape: X = plain square, ^ o v + * d = square with an icon (never on the square of a coloured side)
+  // shape: X = plain square, ^ o v + * d m n z = square with an icon (never on the square of a coloured side)
   // edges: the coloured sides, as "square + side (n/e/s/w) : colour"
   P1: { label: "L", shape: "^X\nX.\nX.", edges: "B1e:red A2w:blue" },
   P2: { label: "T", shape: "XoX\n.X.", edges: "C1e:red B2s:blue" },
   P3: { label: "S", shape: ".XX\nXv.", edges: "C1n:blue A2s:yellow" },
   P4: { label: "P", shape: "XX\n+X\nX.", edges: "B2e:yellow A1n:red" },
   P5: { label: "J", shape: "X...\nX*XX", edges: "D2e:green A1n:yellow" },
-  P6: { label: "U", shape: "X.X\nXXX", edges: "B2s:green C1e:blue" },
-  P7: { label: "Y", shape: ".X..\nXXXX", edges: "B1n:red D2s:yellow" },
-  P8: { label: "I", shape: "XXX", edges: "A1w:green" },
+  P6: { label: "U", shape: "X.X\nXmX", edges: "A2w:green C1e:blue" },
+  P7: { label: "Y", shape: ".X..\nXnXX", edges: "B1n:red D2s:yellow" },
+  P8: { label: "I", shape: "XzX", edges: "A1w:green" },
   P9: { label: "V", shape: "X..\nX..\ndXX", edges: "C3e:blue A1w:green" },
-  P10: { label: "Z", shape: "XX.\n.+.\n.XX", edges: "A1w:yellow C3s:red" },
-  P11: { label: "O", shape: "XX\n*X", edges: "A1n:green B2e:blue" },
-  P12: { label: "W", shape: "X..\nX^.\n.XX", edges: "A1n:red C3e:green" },
+  P10: { label: "Z", shape: "XX.\n.X.\n.XX", edges: "A1w:yellow C3s:red" },
+  P11: { label: "O", shape: "XX\nXX", edges: "A1n:green B2e:blue" },
+  P12: { label: "W", shape: "X..\nXX.\n.XX", edges: "A1n:red C3e:green" },
 };
 const SCHEDULE = { j6: 3, j5: 4, j4: 5, j3: 6, j2: 7, j1: 8, j0: 9 };  // one new piece a day
 const MAX_BOXES = 3;    // 6 places, at least 2 per box   // pieces P1..Pn each day
@@ -69,7 +69,7 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    home_radius_km: null, rules: {}, rows_cols_only: true, ease: "easy", grid_cols: 6, cell_mm: 16, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
+    home_radius_km: null, rules: {}, grid_cols: 6, cell_mm: 16, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
     grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
@@ -91,7 +91,7 @@ function noSymbols(s) {
   if (!s.board) { s.board = "a5"; s.grid_cols = 6; s.cell_mm = 16; }   // the grids now sit on an A5 board
   // the dash icon is gone (it looked like the minus sign of the grid)
   for (const id of Object.keys(s.rules || {})) s.rules[id] = s.rules[id].filter((c) => c.symbol !== "dash" && c.symbol2 !== "dash");
-  if (s.grids?.days?.some((d) => d.solution.pieces.some((p) => !p.edges))) s.grids = null;
+  if (s.grids?.days?.some((d) => d.solution.pieces.some((p) => !p.edges) || !d.labels)) s.grids = null;
   return s;
 }
 async function load() {
@@ -398,13 +398,12 @@ function renderCircles() {
 const RULE_TYPES = { sides_meet: "a coloured side is glued to another", sides_apart: "coloured sides are never glued",
                      side_border: "a coloured side is on the edge of the grid", side_not_border: "no coloured side on the edge of the grid",
                      side_visible: "a coloured side faces a visible square", side_not_visible: "no coloured side faces a visible square",
-                     adjacent: "an icon touches another icon", not_adjacent: "an icon never touches another",
+                     adjacent: "two icons are side by side", not_adjacent: "two icons are not side by side",
                      col_has: "an icon or coloured side in a column", row_has: "an icon or coloured side in a row",
                      col_not: "no such icon or side in a column", row_not: "no such icon or side in a row",
                      cell_is: "an icon or coloured side on a square",
                      row_pieces: "number of pieces in a row", col_pieces: "number of pieces in a column",
                      pieces_touch: "a piece touches another", pieces_apart: "a piece does not touch another" };
-const ROWCOL = ["sides_meet", "sides_apart", "side_border", "side_not_border", "side_visible", "side_not_visible", "adjacent", "not_adjacent", "col_has", "row_has", "col_not", "row_not", "row_pieces", "col_pieces"];
 // one new piece every day: 3 on the first day, then one more each day
 const SCHEDULE_ONE_A_DAY = { j6: 3, j5: 4, j4: 5, j3: 6, j2: 7, j1: 8, j0: 9 };
 const libPiece = (n) => parsePiece(n, PIECE_LIB[n].shape, PIECE_LIB[n].label, PIECE_LIB[n].edges);
@@ -422,19 +421,8 @@ function setPiece(k, name, on) {
   save(); renderPuzzles(k);
 }
 
-/** How hard the week is: which rules are chosen, and how many more easy rules come with them. */
-const EASE = { very: "Easiest: two rules a day, almost all “this icon is in this row or column”", easy: "Easier: mostly icons in rows and columns, sometimes glued sides",
-               hard: "Hard: one rule a day, often glued sides" };
-function easeFor(k) {
-  const lv = state.level[ALL_IDS[k]] || "normal";
-  if (state.ease === "hard") return { easy: lv === "easier", extra: 0 };
-  const tricky = lv === "harder" || (lv === "normal" && (state.ease === "very" ? k === 3 : k === 3 || k === 5));    // the days with a glued-sides kind of rule
-  const extra = state.ease === "very" ? Number(k > 0) : Number(k >= 2 && k % 2 === 0);
-  return { easy: !tricky, extra: extra + Number(lv === "easier") };
-}
-
 /** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
-const configKey = (p) => JSON.stringify(["icons3", state.ease, state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only, state.grid_cols,
+const configKey = (p) => JSON.stringify(["labels", state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, state.grid_cols,
                                           ALL_IDS.map((id) => [state.blocked[id] || 0, state.level[id] || "normal"])]);
 
 function pieceSvg(name) {
@@ -555,7 +543,7 @@ function dayBlock(k, d, stale) {
     el("h2", {}, `Day ${k + 1} `, el("small", {}, `J-${6 - k} · ${dayDate(k)}`)),
     el("p", { class: "lbl" }, `Pieces (${names.length})`), el("div", { class: "pchips" }, chips),
     el("p", { class: "lbl" }, "Your rules for this day"),
-    rules.length ? el("ul", { class: "myrules" }, rules) : el("p", { class: "hint" }, "None: the generator picks the rule."),
+    rules.length ? el("ul", { class: "myrules" }, rules) : el("p", { class: "hint" }, "None: the generator picks them."),
     el("div", { class: "row" }, addPiece, addRule), formSlot,
     el("div", { class: "two" },
       el("div", {}, el("label", { class: "lbl", for: `lvl-${id}` }, "Difficulty"),
@@ -570,8 +558,6 @@ function dayBlock(k, d, stale) {
 const A5 = [148, 210], CLIP = 30;                         // the board, and what its metal clip covers at the top (mm)
 const maxRows = () => Math.floor((A5[1] - CLIP - 10) / state.cell_mm);
 function renderPuzzles(focusK) {
-  $("rows-cols").checked = !!state.rows_cols_only;
-  $("ease").replaceChildren(...Object.entries(EASE).map(([v, t]) => el("option", { value: v, selected: v === state.ease }, t)));
   $("grid-cols").replaceChildren(...[5, 6, 7, 8].map((n) => el("option", { value: n, selected: n === state.grid_cols }, `${n} squares`)));
   $("cell-mm").replaceChildren(...[14, 15, 16, 17, 18, 20].map((n) => el("option", { value: n, selected: n === state.cell_mm }, `${n} mm`)));
   const left = A5[0] - state.grid_cols * state.cell_mm - 10;    // 5 mm on the right, 5 mm between the rules and the grid
@@ -603,7 +589,7 @@ function generate(reroll) {
   if (!p || p.fatal || p.errors.length) { log.textContent = "Fix the circles first (step 2): every spot set and no problem listed."; return; }
   if (reroll) state.seed = Math.floor(Math.random() * 1e9);
   const days = p.days.map((d, k) => ({ id: d.id, n: 6 - k, radius_km: d.radius_km, pieces: state.pieces[d.id], rules: state.rules[d.id] || [],
-                                       blocked: state.blocked[d.id] || 0, level: state.level[d.id] || "normal", ...easeFor(k) }));
+                                       blocked: state.blocked[d.id] || 0, level: state.level[d.id] || "normal" }));
   log.textContent = "Generating 7 grids (10 to 60 seconds)…\n";
   $("gen-btn").disabled = $("reroll-btn").disabled = true;
   const w = new Worker(new URL("./puzzle/worker.js", import.meta.url), { type: "module" });
@@ -619,7 +605,7 @@ function generate(reroll) {
     renderPuzzles();
   };
   w.onerror = () => { log.textContent += "\nThe generator crashed. Reload the page and try again."; $("gen-btn").disabled = $("reroll-btn").disabled = false; };
-  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed, allowed: state.rows_cols_only ? ROWCOL : null, cols: state.grid_cols, rows: maxRows() });
+  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed, cols: state.grid_cols, rows: maxRows() });
 }
 
 const parseName = (n) => [Number(n.slice(1)) - 1, n.charCodeAt(0) - 65];
@@ -692,42 +678,26 @@ function card(d, k, stale) {
   const timeOut = el("span", { class: "card__time", role: "status" }, time ? `Your best time: ${fmtSecs(time)}` : "");
   return el("article", { class: `card${stale ? " is-stale" : ""}` },
     el("div", { class: "card__head" }, el("h3", {}, "Puzzle"),
-      el("span", { class: "card__meta" }, `${d.rows}×${d.cols}${d.blocked?.length ? ` · ${d.blocked.length} blocked` : ""} · difficulty ${d.difficulty}`)),
+      el("span", { class: "card__meta" }, `${d.rows}×${d.cols}${d.blocked?.length ? ` · ${d.blocked.length} blocked` : ""} · ${d.solutions_before} arrangements before the rules, 1 after`)),
     el("div", { class: "card__grids" },
       el("figure", {}, el("figcaption", {}, "What she gets"), gridSvg(d, false)), solved),
     el("div", { class: "row card__actions" }, play, showBtn, timeOut),
-    el("div", { class: "card__rule" }, el("span", {}, "Rule for the photo card: "), el("br"), el("span", { class: "stamp" }, d.rule_fr),
-      el("details", {}, el("summary", {}, `All rules in force (${d.rules_fr.length})`), el("ul", {}, d.rules_fr.map((r) => el("li", {}, r)))),
-      el("details", {}, el("summary", {}, "Answer (the visible squares)"), el("p", { class: "card__msg" }, msg)),
-      d.alternatives_fr?.length ? el("details", {}, el("summary", {}, "Other rules that would also work"), el("ul", {}, d.alternatives_fr.slice(0, 6).map((r) => el("li", {}, r)))) : null));
+    el("div", { class: "card__rule" }, el("span", {}, "New icon labels (they stay all week): "), el("br"), Object.entries(d.new_labels).map(([l, s]) => el("span", { class: "stamp stamp--label" }, `${SYMBOL_GLYPHS[s]} = ${/\d/.test(l) ? "ligne" : "colonne"} ${l}`)),
+      el("br"), el("span", {}, "Rules of the day (this day only): "), el("br"), d.rules_fr.map((r) => el("span", { class: "stamp stamp--small" }, r)),
+      el("details", {}, el("summary", {}, `All icon labels in force (${d.labels_fr.length})`), el("ul", {}, d.labels_fr.map((r) => el("li", {}, r)))),
+      el("details", {}, el("summary", {}, "Answer (the visible squares)"), el("p", { class: "card__msg" }, msg))));
 }
-/** Difficulty by day: the generator's score and the owner's own times, with every dip flagged. */
+/** Difficulty by day: how many arrangements the rules of the day must rule out, and the owner's own times. */
 function renderDifficulty() {
   const gd = state.grids?.days || [];
   if (!gd.length) { $("difficulty").replaceChildren(); return; }
-  const times = state.play_times || {};
-  const code = (d) => `J-${d.n ?? 6 - ALL_IDS.indexOf(d.id)}`;
-  const dips = [];
-  const rows = gd.map((d, k) => {
-    const prev = gd[k - 1], t = times[d.id], pt = prev && times[prev.id];
-    const scoreDip = prev && d.difficulty <= prev.difficulty;
-    const timeDip = prev && t && pt && t < pt;
-    const samePieces = prev && (d.pieces?.length ?? 0) <= (prev.pieces?.length ?? 0);
-    if (scoreDip) dips.push(`${code(d)} scores easier than ${code(prev)}${samePieces ? ` (it has no new piece: give it one more)` : ""}`);
-    if (timeDip) dips.push(`you solved ${code(d)} faster than ${code(prev)}`);
-    return el("tr", {},
-      el("td", {}, code(d)), el("td", { class: "num" }, String(d.pieces?.length ?? d.solution.pieces.length)),
-      el("td", { class: "num" }, String(d.rows)),
-      el("td", { class: `num${scoreDip ? " is-dip" : ""}` }, `${d.difficulty}${scoreDip ? " ▼" : ""}`),
-      el("td", { class: `num${timeDip ? " is-dip" : ""}` }, t ? `${fmtSecs(t)}${timeDip ? " ▼" : ""}` : "not played"));
-  });
   $("difficulty").replaceChildren(
-    el("h3", {}, "Difficulty by day"),
+    el("h3", {}, "The week at a glance"),
     el("table", { class: "radii diff" },
-      el("tr", {}, ["Day", "Pieces", "Rows", "Score", "Your time"].map((h) => el("th", {}, h))), rows),
-    el("p", { class: dips.length ? "msgs msgs--bad" : "hint", role: "status" }, dips.length
-      ? `Not rising everywhere: ${dips.join("; ")}. Give that day one more piece or set its difficulty to “Harder”, or press “Other puzzles”, then play it again. (Each day's rules pile up, and more rules make a grid easier, so a new piece is what keeps it rising.)`
-      : "Rising every day. The score counts how much searching a computer needs; your own time with “Play this puzzle” is the real test."));
+      el("tr", {}, ["Day", "Pieces", "Rows", "Arrangements", "Your time"].map((h) => el("th", {}, h))),
+      gd.map((d, k) => el("tr", {}, el("td", {}, `J-${d.n ?? 6 - k}`), el("td", { class: "num" }, String(d.pieces.length)), el("td", { class: "num" }, String(d.rows)),
+        el("td", { class: "num" }, String(d.solutions_before)), el("td", { class: "num" }, state.play_times?.[d.id] ? fmtSecs(state.play_times[d.id]) : "not played")))),
+    el("p", { class: "hint", role: "status" }, "Arrangements: how many ways the pieces fit when only the icon labels are respected. The rules of the day leave exactly one. About 20 to 100 is medium."));
 }
 
 const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
@@ -967,8 +937,6 @@ function start() {
     for (const d of state.days) if (d.box === gone) d.box = state.boxes[0].id;
     invalidate(); save(); renderPlaces(); drawPlacesMap(false);
   };
-  $("ease").onchange = (e) => { state.ease = e.target.value; save(); renderPuzzles(); };
-  $("rows-cols").onchange = (e) => { state.rows_cols_only = e.target.checked; save(); renderPuzzles(); };
   $("gen-btn").onclick = () => generate(false);
   $("reroll-btn").onclick = () => generate(true);
   $("preview-btn").onclick = () => preview(false);
