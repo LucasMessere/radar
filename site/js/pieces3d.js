@@ -1,6 +1,6 @@
 // 3D-printable pieces: each piece is a fragment of a radar screen, in pixels like the website.
-// Layers, in mm: a body (0 to BASE), then the raised drawing (RELIEF). Icons and coloured sides are separate
-// parts, glued into slots of their own shape. Everything lies flat: no supports. Rows go down, y goes up.
+// Layers, in mm: a body (0 to BASE), then the raised drawing (RELIEF) and the icon, a little higher, printed in one go.
+// The coloured sides are separate parts, glued into slots of their own shape. Everything lies flat: no supports. Rows go down, y goes up.
 import Module from "../vendor/manifold/manifold.js";
 import { DIRS } from "./puzzle/polyomino.js";
 
@@ -9,7 +9,7 @@ export const BASE = 3, RELIEF = 0.6; // change the filament at BASE to get the d
 const ICON_UP = 0.6;                // icons stand a little above the drawing
 const FLOOR = 1.2;                  // bottom of the slots
 const GAP = 0.2;                    // taken off every side of a piece, so neighbours slide
-const FIT = 0.12;                   // play around an icon or a strip in its slot
+const FIT = 0.12;                   // play around a strip in its slot
 const SIDE_W = 2.4, SIDE_INSET = 2, TAB_W = 4, TAB_D = 1.4;
 export const ICONS = {              // 8 x 8 pixels
   triangle: ["...##...", "...##...", "..####..", "..####..", ".######.", ".######.", "########", "########"],
@@ -92,11 +92,11 @@ function maker(S) {
   }
   function piece(name, p) {
     const body = outline(p.cells), slots = [], clear = [];
-    for (const [r, c, kind] of p.icons) { slots.push(at(icon(kind, FIT), r, c)); clear.push(at(icon(kind, 1.3), r, c)); }
+    const icons = p.icons.map(([r, c, kind]) => solid(at(icon(kind), r, c), BASE - 0.2, BASE + RELIEF + ICON_UP));
     for (const [r, c, d] of p.sides) { const s = at(strip(d, FIT), r, c); slots.push(s); clear.push(s.offset(0.7, "Miter")); }
     const upper = slots.length ? body.subtract(join(slots)) : body;
     const top = drawing(p, body, clear.length ? join(clear) : null);
-    const mesh = M.Manifold.union([solid(body, 0, FLOOR), solid(upper, FLOOR - 0.1, BASE), solid(top, BASE - 0.2, BASE + RELIEF)]);
+    const mesh = M.Manifold.union([solid(body, 0, FLOOR), solid(upper, FLOOR - 0.1, BASE), solid(top, BASE - 0.2, BASE + RELIEF), ...icons]);
     // its number underneath, mirrored so it reads right when the piece is turned over
     const [r, c] = p.cells.at(-1), w = name.length * 4 - 1, dots = [];
     [...name].forEach((ch, n) => [...FONT[ch]].forEach((v, k) => {
@@ -104,7 +104,7 @@ function maker(S) {
     }));
     return mesh.subtract(solid(at(join(dots), r, c), -1, 0.4));
   }
-  const part = (shape, up = 0) => solid(shape, 0, BASE + RELIEF - FLOOR + up);
+  const part = (shape) => solid(shape, 0, BASE + RELIEF - FLOOR);
   return { at, icon, strip, piece, part };
 }
 
@@ -120,20 +120,19 @@ const cache = new Map();   // the same piece at the same size is only computed o
 export function pieceSolids(p, S) {
   const key = signature(p, S);
   if (!cache.has(key)) {
-    const k = maker(S), lift = (shape, up) => triangles(k.part(shape, up).translate([0, 0, FLOOR]));
+    const k = maker(S), lift = (shape) => triangles(k.part(shape).translate([0, 0, FLOOR]));
     cache.set(key, { body: triangles(k.piece(p.name, p)), parts: [
-      ...p.icons.map(([r, c, kind]) => ({ color: "ink", tris: lift(k.at(k.icon(kind), r, c), ICON_UP) })),
       ...p.sides.map(([r, c, d, color]) => ({ color, tris: lift(k.at(k.strip(d), r, c)) }))] });
   }
   return cache.get(key);
 }
-export const signature = (p, S) => JSON.stringify([p.name, p.cells, p.icons, p.sides, S]);
-export const iconSolid = (kind, S) => { const k = maker(S); return triangles(k.part(k.icon(kind), ICON_UP)); };
+const DESIGN = 2;          // change it when the shapes change: the page then says "print again"
+export const signature = (p, S) => JSON.stringify([DESIGN, p.name, p.cells, p.icons, p.sides, S]);
 export const sideSolid = (S) => { const k = maker(S); return triangles(k.part(k.strip(0))); };
-/** Two squares with one icon slot and one side slot, plus the two parts: to try the printer. */
+/** Two squares with an icon and one side slot, plus the side: to try the printer. */
 export function fitTest(S) {
   const p = { name: "P0", cells: [[0, 0], [0, 1]], icons: [[0, 0, "triangle"]], sides: [[0, 1, 2, "red"]] };
-  return [triangles(maker(S).piece("P0", p)), iconSolid("triangle", S), sideSolid(S)];
+  return [triangles(maker(S).piece("P0", p)), sideSolid(S)];
 }
 
 /** Lay parts side by side on the printer plate. */

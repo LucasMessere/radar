@@ -836,14 +836,11 @@ const newPieces = () => ALL_IDS.map((id, k) => ({ id, names: state.pieces[id].fi
 function printFiles() {
   const S = state.cell_mm, used = state.pieces.j0.map(solidPiece), out = [];
   const spare = (list) => [...new Set(list)].sort().flatMap((x) => [...list.filter((y) => y === x), x]);   // plus one spare of each kind
-  out.push({ name: "0_fit-test.stl", what: "Print this first: a small test of the slots, with one icon and one side", sig: `fit ${S}`, tris: () => P3.plate(P3.fitTest(S)) });
+  out.push({ name: "0_fit-test.stl", what: "Print this first: a small test with an icon, a slot and its coloured side", sig: `fit2 ${S}`, tris: () => P3.plate(P3.fitTest(S)) });
   for (const { id, names } of newPieces()) if (names.length) {
     out.push({ name: `${DAY_CODE(id)}_envelope.stl`, what: `Envelope ${DAY_CODE(id)}: ${names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ")}`, pieces: names,
       sig: JSON.stringify(names.map((n) => P3.signature(solidPiece(n), S))), tris: () => P3.plate(names.map((n) => P3.pieceSolids(solidPiece(n), S).body)) });
   }
-  const icons = spare(used.flatMap((p) => p.icons.map((x) => x[2])));
-  if (icons.length) out.push({ name: "icons.stl", what: `Icons to glue in: ${icons.map((k) => SYMBOL_GLYPHS[k]).join(" ")} (one spare of each)`, sig: `icons ${icons} ${S}`,
-    tris: () => P3.plate(icons.map((k) => P3.iconSolid(k, S)), 90) });
   const colors = spare(used.flatMap((p) => p.sides.map((x) => x[3])));
   for (const c of new Set(colors)) {
     const n = colors.filter((x) => x === c).length;

@@ -131,7 +131,7 @@ Netlify by hand) the game works as before, without live circles.
 
 Settings page, step 4 "Pieces": 3D view and STL files, always made from the pieces chosen in step 3
 (`site/js/pieces3d.js` makes the shapes, `pieces-view.js` shows them; three.js and manifold are in `site/vendor/`).
-One file per envelope, one for the icons, one per colour of side, and a fit test to print first.
+One file per envelope (icons included), one per colour of side, and a fit test to print first.
 Sizes to adjust after the fit test are at the top of `pieces3d.js` (`FIT` = play in the slots, `GAP` = play between pieces).
 Checks: `node tools/pieces-check.mjs <outDir> [address]`, then `python tools/check_stl.py <outDir>/stl/all.zip`.
 

@@ -51,7 +51,7 @@ function mesh(tris, color) {
   return m;
 }
 
-/** list: solids from pieceSolids(); apart: show the icons and sides above their slots. */
+/** list: solids from pieceSolids(); apart: show the coloured sides above their slots. */
 export function showPieces(box, list, { apart = false, keepCamera = false } = {}) {
   if (!R) setup(box);
   if (group) { scene.remove(group); group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
@@ -61,7 +61,7 @@ export function showPieces(box, list, { apart = false, keepCamera = false } = {}
   for (const s of list) {
     const q = new T.Group();
     q.add(mesh(s.body, null));
-    for (const p of s.parts) { const m = mesh(p.tris, p.color === "ink" ? INK : COLORS[p.color]); if (apart) m.position.z = 9; q.add(m); }
+    for (const p of s.parts) { const m = mesh(p.tris, COLORS[p.color]); if (apart) m.position.z = 9; q.add(m); }
     const b = new T.Box3().setFromObject(q.children[0]), w = b.max.x - b.min.x;
     if (x && x + w > limit) { x = 0; y -= row + 8; row = 0; }
     q.position.set(x - b.min.x, y - b.max.y, 0);

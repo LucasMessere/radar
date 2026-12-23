@@ -131,12 +131,12 @@
 
   <!-- 4 PIECES -->
   <section class="tab" id="tab-pieces" hidden>
-    <p class="lead">The pieces to print on your 3D printer. Icons and coloured sides are printed apart, then glued into their slots. Add or remove pieces in step 3 and this page follows.</p>
+    <p class="lead">The pieces to print on your 3D printer. The icons are printed with the piece. Only the coloured sides are printed apart, then glued into their slots. Add or remove pieces in step 3 and this page follows.</p>
     <p class="hint" id="pieces-msg" role="status"></p>
     <div class="row">
       <label class="lbl lbl--inline" for="view-day">Show</label>
       <select id="view-day"></select>
-      <label class="check"><input type="checkbox" id="view-apart"> Lift the parts to glue</label>
+      <label class="check"><input type="checkbox" id="view-apart"> Lift the coloured sides</label>
     </div>
     <div class="view3d" id="view3d"></div>
     <p class="hint">Drag to turn, pinch or use the wheel to zoom.</p>
@@ -147,11 +147,11 @@
     <details>
       <summary>How to print and glue</summary>
       <ol>
-        <li>Print the fit test first. The icon and the strip should drop in without force. If not, tell me: “too tight” or “too loose”.</li>
+        <li>Print the fit test first. The coloured strip should drop into its slot without force. If not, tell me: “too tight” or “too loose”.</li>
         <li>Lay everything flat, without supports. Layers of 0.2 mm, normal 0.4 mm nozzle, printed at 100 %.</li>
-        <li>For the two-colour look, change the filament at a height of 3 mm (your slicer calls it “pause” or “change filament at layer”): light below, dark blue above. In one colour, the drawing still shows as a relief.</li>
-        <li>Print the icons in a dark or bright colour, and each side file in its own colour.</li>
-        <li>Put a small drop of glue in each slot and press the part in. The top ends level with the drawing.</li>
+        <li>For the two-colour look, change the filament at a height of 3 mm (your slicer calls it “pause” or “change filament at layer”): light below, dark blue above (drawing and icon). In one colour, the drawing still shows as a relief.</li>
+        <li>Print each side file in its own colour.</li>
+        <li>Put a small drop of glue in each slot and press the side in. The top ends level with the drawing.</li>
         <li>The number under each piece (P1, P2…) tells you which one it is.</li>
       </ol>
     </details>
