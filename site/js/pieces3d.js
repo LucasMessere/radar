@@ -69,9 +69,9 @@ function maker(S) {
   function drawing(p, body, keepOut) {
     const has = new Set(p.cells.map(String)), inP = (r, c) => has.has(`${r},${c}`);
     let centre = p.icons[0];
-    if (!centre) {                    // no icon: a radar blip on the most central square
-      const mr = p.cells.reduce((a, q) => a + q[0], 0) / p.cells.length, mc = p.cells.reduce((a, q) => a + q[1], 0) / p.cells.length;
-      centre = [...p.cells].sort((a, b) => Math.hypot(a[0] - mr, a[1] - mc) - Math.hypot(b[0] - mr, b[1] - mc))[0];
+    if (!centre) {                    // no icon: the beam starts at one end, and nothing on the piece may look like an icon
+      const far = (q) => Math.max(...p.cells.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1])));
+      centre = [...p.cells].sort((a, b) => far(b) - far(a))[0];
     }
     const [cr, cc] = centre, oj = (cr + 0.5) * N - 0.5, oi = (cc + 0.5) * N - 0.5;
     const end = [...p.cells].sort((a, b) => Math.hypot(b[0] - cr, b[1] - cc) - Math.hypot(a[0] - cr, a[1] - cc))[0];
@@ -84,10 +84,9 @@ function maker(S) {
       if (r === cr && c === cc && p.icons.length && !frame) continue;      // the icon's own square stays plain
       const joint = (!open[2] && a === N - 1 && b % 4 > 0 && b % 4 < 3) || (!open[1] && b === N - 1 && a % 4 > 0 && a % 4 < 3);
       const toRing = dist < 20 ? Math.abs(((dist - 8.5 + 4.5) % 9) - 4.5) : 9, ring = dist > 7 && toRing < 0.5;
-      const blip = !p.icons.length && (dist < 2.2 || (dist > 3.6 && dist < 4.6));
       const behind = (((beam + 0.62 - Math.atan2(oj - j, i - oi)) % 6.2832) + 6.2832) % 6.2832;
       const light = 0.62 * Math.max(0, 1 - behind / 1.4) * (1 - (0.35 * dist) / far);
-      if (frame || blip || (!margin && (ring || joint || (dist > 5.5 && toRing > 1.7 && light > BAYER[j % 4][i % 4] / 16 + 0.06)))) on.push(pixel(j, i));
+      if (frame || (!margin && (ring || joint || (dist > 5.5 && toRing > 1.7 && light > BAYER[j % 4][i % 4] / 16 + 0.06)))) on.push(pixel(j, i));
     }
     let shape = join(on).intersect(body);
     if (keepOut) shape = shape.subtract(keepOut);
@@ -129,7 +128,7 @@ export function pieceSolids(p, S) {
   }
   return cache.get(key);
 }
-const DESIGN = 4;          // change it when the shapes change: the page then says "print again"
+const DESIGN = 5;          // change it when the shapes change: the page then says "print again"
 export const signature = (p, S) => JSON.stringify([DESIGN, p.name, p.cells, p.icons, p.sides, S]);
 export const sideSolid = (S) => { const k = maker(S); return triangles(k.part(k.strip(0))); };
 /** Lay parts side by side on the printer plate. */
