@@ -164,5 +164,27 @@ await p2.click("[data-tab=puzzles]");
 const importedCards = await p2.$$eval(".card", (c) => c.length);
 const importedStale = await p2.$$eval(".card.is-stale", (c) => c.length);
 const importedRules = await p2.$$eval("#day-j5 .myrules li", (x) => x.length);
-console.log(JSON.stringify({ errors, day1Meta, solutionHidden, playStatus, bestTime, importMsg, importedCards, importedStale, importedRules, wrong, loaded, boxesAfterRemove, boxesAfterAdd, walkMsg, piecesJ4, lockedJ4, badRowMsg, myRules, stamps, piecesPerDay, pairing, radii, cards, publishEnabled, previewOpened: test, wordFound, searchedMap: searched, shortPressStays, doorOpens, lockedAgain }));
+// a small home circle puts fake crossings too close: the page finds box spots that work, and can undo
+await p2.click("[data-tab=places]");
+await p2.fill("#home-radius", "0,857");
+await p2.press("#home-radius", "Tab");
+await p2.fill("#box-C-ll", "50.493337, 5.875894");   // 20 degrees from box B: fakes land near the circle
+await p2.press("#box-C-ll", "Tab");
+const llBefore = await p2.inputValue("#box-A-ll") + await p2.inputValue("#box-B-ll") + await p2.inputValue("#box-C-ll");
+await p2.click("[data-tab=circles]");
+await p2.waitForSelector("#spots-btn", { state: "visible" });
+const fakesBefore = await p2.$$eval("#plan-msg li", (x) => x.filter((e) => /fake crossing|shallow/.test(e.textContent)).length);
+await p2.click("#spots-btn");
+await p2.waitForSelector(".spots__opt", { timeout: 30000 });
+const spotOptions = await p2.$$eval(".spots__opt span", (x) => x.map((e) => e.textContent));
+await p2.locator("#plan-msg").scrollIntoViewIfNeeded();
+await p2.screenshot({ path: `${out}/07-spots.png`, fullPage: true });
+await p2.click(".spots__opt button");
+const fakesAfter = await p2.$$eval("#plan-msg li", (x) => x.filter((e) => /fake crossing|shallow/.test(e.textContent)).length);
+await p2.screenshot({ path: `${out}/08-spots-used.png`, fullPage: true });
+await p2.click("#spots-undo");
+const llAfter = await p2.inputValue("#box-A-ll") + await p2.inputValue("#box-B-ll") + await p2.inputValue("#box-C-ll");
+const spotsUndone = llAfter === llBefore;
+if (!fakesBefore || fakesAfter || !spotsUndone) { console.error("FAILED: box spot finder", { fakesBefore, fakesAfter, spotsUndone }); process.exitCode = 1; }
+console.log(JSON.stringify({ errors, spotOptions, fakesBefore, fakesAfter, spotsUndone, day1Meta, solutionHidden, playStatus, bestTime, importMsg, importedCards, importedStale, importedRules, wrong, loaded, boxesAfterRemove, boxesAfterAdd, walkMsg, piecesJ4, lockedJ4, badRowMsg, myRules, stamps, piecesPerDay, pairing, radii, cards, publishEnabled, previewOpened: test, wordFound, searchedMap: searched, shortPressStays, doorOpens, lockedAgain }));
 await browser.close();

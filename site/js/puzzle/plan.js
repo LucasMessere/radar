@@ -134,7 +134,7 @@ export function computePlan(cfg) {
   for (const bid in snapped) if (!crossings.some((c) => c.box === bid)) errors.push(`box ${bid}: its two circles do not cross there`);
   for (const c of crossings) {
     if (c.box && c.angle_deg < s.min_angle_deg) warnings.push(`box ${c.box}: the circles of ${c.days.join(" + ")} cross at a shallow angle (${c.angle_deg}°): the crossing will look blurry; pair places in more different directions`);
-    if (!c.box && c.home_gap_m < s.decoy_gap_m) errors.push(`the fake crossing of ${c.days.join(" + ")} is only ${Math.round(c.home_gap_m)} m from the home circle (needs ${s.decoy_gap_m} m): she could mistake it for a box. Change the pairing ("Best pairing") or a box spot.`);
+    if (!c.box && c.home_gap_m < s.decoy_gap_m) errors.push(`the fake crossing of ${c.days.join(" + ")} is only ${Math.round(c.home_gap_m)} m from the home circle (needs ${s.decoy_gap_m} m): she could mistake it for a box. Press "Find box spots that work", or change the pairing or a box spot.`);
   }
   for (const d of [...days, homeDay]) if (d.radius_km < 0.1) errors.push(`${d.id}: radius under 0.1 km`);
   // walk: box order along it
@@ -172,4 +172,91 @@ export function autoPair(cfg, top = 3) {
   }
   results.sort((a, b) => ((a.angle < minAngle) - (b.angle < minAngle)) || (b.gap - a.gap) || (b.angle - a.angle));
   return results.slice(0, top);
+}
+
+/** Smallest moves of the boxes along the home circle (with the pairing that goes with them) that pass every check.
+ *  Tries every pairing with every box moved up to `reach` metres each way. Returns up to 3 clearly different options,
+ *  smallest move first: {boxes:[{id,lat,lon,move_m,dir}], assign, gap, angle, max_move}. Needs 1 to 3 boxes. */
+export async function suggestSpots(cfg, { reach = 600, step = 50, margin = 15, onProgress = null } = {}) {
+  const s = { ...DEFAULTS, ...(cfg.settings || {}) };
+  const home = [cfg.home.lat, cfg.home.lon], nb = cfg.boxes.length, nd = cfg.days.length;
+  if (nb < 1 || nb > 3 || nd < 2 * nb) return [];
+  const raw = cfg.boxes.map((b) => dist(home, [b.lat, b.lon]));
+  const R = cfg.home_radius_m || raw.reduce((a, b) => a + b, 0) / nb;
+  const need = (s.decoy_gap_m ?? decoyGap(R)) + margin, needAngle = s.min_angle_deg + 1;
+  reach = Math.min(reach, R);   // about 57 degrees each way at most on a small circle
+  const half = Math.round(reach / step), n = 2 * half + 1;
+  const az0 = cfg.boxes.map((b) => azimuth(home, [b.lat, b.lon]));
+  const spots = az0.map((az) => Array.from({ length: n }, (_, k) => dest(home, az + deg(((k - half) * step) / R), R)));
+  const places = cfg.days.map((d) => [d.lat, d.lon]);
+  const radii = places.map((p) => spots.map((row) => row.map((q) => dist(p, q))));
+  const gapOf = (p) => Math.abs(dist(home, p) - R);
+  // tables: is this pair of days fine when day i points to box a (moved to ka) and day j to box b (moved to kb)?
+  const T = new Map(), key = (i, j, a, b) => ((i * nd + j) * nb + a) * nb + b;
+  const total = (nd * (nd - 1)) / 2;
+  let done = 0;
+  for (let i = 0; i < nd; i++) for (let j = i + 1; j < nd; j++) {
+    for (let a = 0; a < nb; a++) for (let b = 0; b < nb; b++) {
+      const t = new Float32Array(a === b ? n * 2 : n * n);   // worst gap (and, same box, the crossing angle)
+      for (let ka = 0; ka < n; ka++) {
+        if (a === b) {
+          const q = spots[a][ka];
+          const pts = circleIntersections(places[i], radii[i][a][ka], places[j], radii[j][b][ka]).filter((p) => dist(p, q) >= 1);
+          t[ka] = pts.length ? Math.min(...pts.map(gapOf)) : 1e9;
+          t[n + ka] = crossingAngle(q, places[i], places[j]);
+        } else for (let kb = 0; kb < n; kb++) {
+          const pts = circleIntersections(places[i], radii[i][a][ka], places[j], radii[j][b][kb]);
+          t[ka * n + kb] = pts.length ? Math.min(...pts.map(gapOf)) : 1e9;
+        }
+      }
+      T.set(key(i, j, a, b), t);
+    }
+    onProgress?.(++done / total);
+    await new Promise((r) => setTimeout(r));   // keep the page alive
+  }
+  // every pairing x every move
+  const found = [], ks = new Array(nb).fill(0), apart = 0.5 * R;
+  for (let code = 0; code < nb ** nd; code++) {
+    const as = [], count = new Array(nb).fill(0);
+    for (let c = code, i = 0; i < nd; i++, c = Math.floor(c / nb)) { as.push(c % nb); count[c % nb]++; }
+    if (count.some((x) => x < 2)) continue;
+    const pairs = [];
+    for (let i = 0; i < nd; i++) for (let j = i + 1; j < nd; j++) pairs.push([as[i], as[j], T.get(key(i, j, as[i], as[j]))]);
+    let best = null;
+    for (let m = 0; m < n ** nb; m++) {
+      let c = m, max = 0, sum = 0;
+      for (let b = 0; b < nb; b++, c = Math.floor(c / n)) { ks[b] = c % n; const v = Math.abs(ks[b] - half); sum += v; if (v > max) max = v; }
+      const cost = max * 100 + sum;
+      if (best && cost > best.cost) continue;
+      let gap = 1e9, angle = 90, ok = true;
+      for (const [a, b, t] of pairs) {
+        const g = a === b ? t[ks[a]] : t[ks[a] * n + ks[b]];
+        if (g < need) { ok = false; break; }
+        if (g < gap) gap = g;
+        if (a === b) { const an = t[n + ks[a]]; if (an < needAngle) { ok = false; break; } if (an < angle) angle = an; }
+      }
+      if (!ok || (best && cost === best.cost && gap <= best.gap)) continue;
+      for (let a = 0; a < nb && ok; a++) for (let b = a + 1; b < nb; b++) if (dist(spots[a][ks[a]], spots[b][ks[b]]) < apart) { ok = false; break; }
+      if (ok) best = { cost, gap, angle, ks: [...ks], as };
+    }
+    if (best) found.push(best);
+  }
+  found.sort((x, y) => x.cost - y.cost || y.gap - x.gap);
+  const picked = [];
+  for (const f of found) {
+    if (picked.length === 3) break;
+    if (picked.some((p) => Math.max(...p.ks.map((k, b) => Math.abs(k - f.ks[b]))) * step < 100)) continue;
+    picked.push(f);
+  }
+  const NAMES = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+  return picked.map((f) => ({
+    boxes: cfg.boxes.map((b, i) => {
+      const from = spots[i][half], to = spots[i][f.ks[i]], stay = f.ks[i] === half;
+      // on the circle even when it stays: that is where the plan puts it anyway
+      return { id: b.id, lat: +to[0].toFixed(6), lon: +to[1].toFixed(6), move_m: stay ? 0 : Math.round(dist(from, to)),
+               dir: stay ? "" : NAMES[(Math.round(azimuth(from, to) / 45) + 8) % 8] };
+    }),
+    assign: Object.fromEntries(cfg.days.map((d, i) => [d.id, cfg.boxes[f.as[i]].id])),
+    gap: f.gap, angle: f.angle, max_move: Math.max(...f.ks.map((k) => Math.abs(k - half))) * step,
+  }));
 }

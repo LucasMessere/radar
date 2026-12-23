@@ -85,6 +85,12 @@
   <section class="tab" id="tab-circles" hidden>
     <p class="lead">Each day's radius is the distance from its place to its box. Fake crossings must stay far from the home circle, or she could take them for a box.</p>
     <div id="plan-msg"></div>
+    <div id="spots" hidden>
+      <div class="row"><button class="btn" id="spots-btn" type="button">Find box spots that work</button>
+        <button class="btn btn--ghost" id="spots-undo" type="button" hidden>Undo the move</button></div>
+      <p class="hint" id="spots-msg" role="status">Finds the smallest moves of your boxes along the home circle, and the pairing that goes with them.</p>
+      <div id="spots-list"></div>
+    </div>
     <div class="map map--tall" id="map-circles"></div>
     <div class="legend" aria-hidden="true"><span class="k k--day"></span> day circle <span class="k k--home"></span> home circle <span class="k k--box"></span> box <span class="k k--decoy"></span> fake crossing <span class="k k--walk"></span> walk</div>
     <table class="radii" id="radii"></table>
