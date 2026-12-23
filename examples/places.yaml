@@ -8,6 +8,7 @@ home:
   lat: 50.4920
   lon: 5.8640
   match_km: 0.5
+  words: "la maison, maison"   # accepted as typed: no map search knows "La maison"
   photo: photos/j0.jpg
 
 days:

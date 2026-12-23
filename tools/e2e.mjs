@@ -33,7 +33,8 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.route("https://nominatim.openstreetmap.org/**", (route) => {
   const q = new URL(route.request().url()).searchParams.get("q");
-  const day = plan.days.find((d) => d.name === q);
+  // no real search knows "La maison" (day 7): it must pass as an accepted word
+  const day = plan.days.slice(0, -1).find((d) => d.name === q);
   const body = day ? [{ display_name: `${day.name}, Belgique`, lat: String(day.lat + 0.003), lon: String(day.lon) }]
     : [{ display_name: "Ailleurs, Somewhere, France", lat: "48.85", lon: "2.35" },
        { display_name: "Autre endroit, Bruxelles, Belgique", lat: "50.85", lon: "4.35" }];
