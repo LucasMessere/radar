@@ -33,6 +33,11 @@ def decoy_gap(home_radius: float) -> int:
     return math.floor(max(50, min(300, 0.15 * home_radius)) + 0.5)
 
 
+def decoy_min(home_radius: float) -> int:
+    """Closer than this a decoy looks like it is on the circle: blocks. Up to decoy_gap: advice only."""
+    return math.floor(max(25, min(80, 0.04 * home_radius)) + 0.5)
+
+
 def read_gpx(path) -> list[tuple[float, float]]:
     tree = ET.parse(path)
     pts = []
@@ -80,6 +85,7 @@ def compute(cfg: dict, base_dir: Path, walk_override=None) -> dict:
     #    and is what the map draws; radius_km is the short number written in the grid.
     raw = [geo.dist(home, (b["lat"], b["lon"])) for b in boxes.values()]
     R7 = sum(raw) / len(raw)
+    s["decoy_min_m"] = decoy_min(R7) if s["decoy_gap_m"] is None else s["decoy_gap_m"]
     if s["decoy_gap_m"] is None:
         s["decoy_gap_m"] = decoy_gap(R7)
     snapped = {}
@@ -135,10 +141,15 @@ def compute(cfg: dict, base_dir: Path, walk_override=None) -> dict:
             warnings.append(f"box {c['box']}: circles {c['days']} cross at a shallow angle "
                             f"({c['angle_deg']} deg): the crossing will look blurry; "
                             "pair days whose places are in more different directions")
-        if not c["box"] and c["home_gap_m"] < s["decoy_gap_m"]:
+        if not c["box"] and c["home_gap_m"] < s["decoy_min_m"]:
             errors.append(f"decoy crossing of {c['days']} is only {c['home_gap_m']:.0f} m from the "
-                          f"home circle (needs {s['decoy_gap_m']} m): she could mistake it for a box. "
+                          f"home circle (needs {s['decoy_min_m']} m): it looks like it is on the circle. "
                           "Change the pairing (try --auto-pair) or a box spot.")
+    near = sorted(round(c["home_gap_m"]) for c in crossings
+                  if not c["box"] and s["decoy_min_m"] <= c["home_gap_m"] < s["decoy_gap_m"])
+    if near:
+        warnings.append(f"decoy crossings rather close to the home circle: {near} m "
+                        f"({s['decoy_gap_m']} m or more looks cleaner); fine to keep")
     for d in out_days + [home_day]:
         if d["radius_km"] < 0.1:
             errors.append(f"{d['id']}: radius under 0.1 km")

@@ -3,7 +3,7 @@
 // file is ever published (and only when the owner presses "Publish as the real game").
 import { searchPlace } from "./search.js";
 import { circlePoints, exactSides } from "./geo.js";
-import { autoPair, computePlan, dist, suggestSpots } from "./puzzle/plan.js";
+import { autoPair, computePlan, dist, suggestOnWalk, suggestSpots } from "./puzzle/plan.js";
 import { buildGame } from "./puzzle/build.js";
 import { parsePiece, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
 import { textFr } from "./puzzle/constraints.js";
@@ -281,47 +281,61 @@ function getPlan() {
 /** Radii signature: puzzles must be regenerated when it changes. */
 const planKey = (p) => (p ? p.days.map((d) => radiusKey(d.radius_km)).join("|") : "");
 
-// "Find box spots that work": smallest moves along the home circle that pass every check
-let spotsUndo = null;
-const spotsState = () => JSON.stringify([state.home.lat, state.home.lon, state.home_radius_km, state.boxes, state.days.map((d) => [d.lat, d.lon, d.box])]);
-let spotsFor = "";
+// "Find better box spots": with a walk loaded, boxes stay on it (the home circle changes size); without one, they
+// slide along the home circle and may land anywhere
+let spotsUndo = null, spotsFor = "";
+const spotsState = () => JSON.stringify([state.home.lat, state.home.lon, state.home_radius_km, state.boxes, state.days.map((d) => [d.lat, d.lon, d.box]), state.walk?.length, state.walk_source]);
+const spotsHint = () => (state.walk
+  ? "Optional. Your boxes stay on your walk: the page looks for other points of it, near your spots, and changes the size of the home circle to match."
+  : "Load your GPX file first (below), so that the boxes stay on your walk. Without it, the new spots can land in a field or a garden.");
 function renderSpots(p) {
   const s = p && !p.fatal ? p.settings : null;
-  const trouble = s && p.crossings.some((c) => (c.box ? c.angle_deg < s.min_angle_deg : c.home_gap_m < s.decoy_gap_m));
+  const trouble = s && (p.crossings.some((c) => (c.box ? c.angle_deg < s.min_angle_deg : c.home_gap_m < s.decoy_gap_m))
+    || p.boxes.some((b) => b.walk_gap_m > s.walk_max_m));
   if (spotsUndo && spotsUndo.after !== spotsState()) spotsUndo = null;   // edited since: undoing would lose that
   $("spots").hidden = !trouble && !spotsUndo;
   $("spots-btn").hidden = !trouble;
   $("spots-undo").hidden = !spotsUndo;
-  if (spotsFor !== spotsState()) { $("spots-list").replaceChildren(); if (!spotsUndo) $("spots-msg").textContent = "Finds the smallest moves of your boxes along the home circle, and the pairing that goes with them."; }
+  if (spotsFor !== spotsState()) { $("spots-list").replaceChildren(); if (!spotsUndo) $("spots-msg").textContent = spotsHint(); }
 }
 async function findSpots() {
-  const m = $("spots-msg"), btn = $("spots-btn");
+  const m = $("spots-msg"), btn = $("spots-btn"), onWalk = !!state.walk;
   btn.disabled = true; $("spots-list").replaceChildren(); m.textContent = "Searching…";
   const before = spotsFor = spotsState();
+  const onProgress = (x) => { m.textContent = `Searching… ${Math.round(x * 100)} %`; };
   let found = [];
-  try { found = await suggestSpots(cfgFromState(), { onProgress: (x) => { m.textContent = `Searching… ${Math.round(x * 100)} %`; } }); }
+  try { found = await (onWalk ? suggestOnWalk : suggestSpots)(cfgFromState(), { onProgress }); }
   finally { btn.disabled = false; }
   if (before !== spotsState()) { m.textContent = "The places changed during the search: press the button again."; return; }
-  if (!found.length) { m.textContent = "Nothing works within 600 m of your spots. Try a larger home circle, or put the boxes further apart around it."; return; }
-  m.textContent = "These keep every fake crossing far enough. Pick one, then make sure each box is on a path she can reach (step 1).";
+  if (!found.length) {
+    m.textContent = onWalk ? "No other set of points on your walk works. Keep your spots, or try “Best pairing” in step 1."
+      : "Nothing works within 600 m of your spots. Try a larger home circle, or put the boxes further apart around it.";
+    return;
+  }
+  m.textContent = !onWalk ? "These may be off the paths: check each spot on the map in step 1."
+    : found[0].ok ? "Every spot below is on your walk." : "Nothing on your walk is perfect; this is the best there is. Every spot is on your walk.";
   $("spots-list").replaceChildren(...found.map((o, i) => el("div", { class: "row spots__opt" },
     el("button", { class: "btn btn--small", type: "button", onclick: () => useSpots(o) }, `Use option ${i + 1}`),
-    el("span", {}, `${o.boxes.map((b) => (b.move_m ? `box ${b.id} moves ${b.move_m} m ${b.dir}` : `box ${b.id} stays`)).join(", ")}. Nearest fake crossing: ${fmtM(o.gap)}.`))));
+    el("span", {}, `${o.boxes.map((b) => (b.move_m ? `box ${b.id} moves ${b.move_m} m ${b.dir}` : `box ${b.id} stays`)).join(", ")}. ${o.radius_m ? `Home circle ${fmtR(o.radius_m / 1000)}. ` : ""}Nearest fake crossing: ${fmtM(o.gap)}.`))));
 }
-function applySpots(boxes, assign) {
+function applySpots(boxes, assign, radiusKm) {
   for (const b of state.boxes) { const n = boxes.find((x) => x.id === b.id); b.lat = n.lat; b.lon = n.lon; }
   for (const d of state.days) d.box = assign[d.id];
-  invalidate(); save(); renderPlaces(); drawPlacesMap(false);
+  state.home_radius_km = radiusKm;
+  $("home-radius").value = radiusKm ?? "";
+  invalidate(); save(); renderPlaces(); drawPlacesMap(true);
 }
 function useSpots(o) {
-  const old = spotsUndo || { boxes: state.boxes.map((b) => ({ id: b.id, lat: b.lat, lon: b.lon })), assign: Object.fromEntries(state.days.map((d) => [d.id, d.box])) };
-  applySpots(o.boxes, o.assign);
+  const old = spotsUndo || { boxes: state.boxes.map((b) => ({ id: b.id, lat: b.lat, lon: b.lon })), radius: state.home_radius_km,
+    assign: Object.fromEntries(state.days.map((d) => [d.id, d.box])) };
+  applySpots(o.boxes, o.assign, o.radius_m ? o.radius_m / 1000 : state.home_radius_km);
   spotsUndo = { ...old, after: spotsState() };
-  $("spots-msg").textContent = "Done: boxes moved and places paired again. Check each spot on the map in step 1, then load or compute the walk again.";
+  $("spots-msg").textContent = o.radius_m ? "Done: boxes moved along your walk, home circle resized, places paired again."
+    : "Done: boxes moved and places paired again. Check each spot on the map in step 1, then load or compute the walk again.";
   renderCircles();
 }
 function undoSpots() {
-  applySpots(spotsUndo.boxes, spotsUndo.assign);
+  applySpots(spotsUndo.boxes, spotsUndo.assign, spotsUndo.radius);
   spotsUndo = null;
   renderCircles();
 }
@@ -346,7 +360,7 @@ function renderCircles() {
   const box = [];
   if (p.errors.length) box.push(el("div", { class: "msgs msgs--bad" }, el("h3", {}, "To fix"), el("ul", {}, p.errors.map((e) => el("li", {}, e)))));
   if (p.warnings.length) box.push(el("div", { class: "msgs" }, el("h3", {}, "Worth a look"), el("ul", {}, p.warnings.map((e) => el("li", {}, e)))));
-  if (!p.errors.length) box.push(el("p", {}, `All good. ${decoys.length} fake crossings; the nearest is ${fmtM(nearest)} from the home circle (needs ${p.settings.decoy_gap_m} m for a circle this size).`));
+  if (!p.errors.length) box.push(el("p", {}, `${p.warnings.length ? "Nothing to fix" : "All good"}. ${decoys.length} fake crossings; the nearest is ${fmtM(nearest)} from the home circle.`));
   msg.replaceChildren(...box);
 
   const head = el("tr", {}, el("th", {}, "Day"), el("th", {}, "Place"), el("th", {}, "Box"), el("th", {}, "Radius"));

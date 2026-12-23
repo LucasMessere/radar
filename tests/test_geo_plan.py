@@ -66,7 +66,10 @@ def test_decoy_gap_follows_the_home_circle():
     radii = [200, 857, 1300, 1999, 2000, 5000]
     want = [50, 129, 195, 300, 300, 300]
     assert [plan.decoy_gap(r) for r in radii] == want
-    js = f'import {{ decoyGap }} from "./site/js/puzzle/plan.js"; console.log(JSON.stringify({radii}.map(decoyGap)));'
+    want = [want, [plan.decoy_min(r) for r in radii]]
+    assert want[1] == [25, 34, 52, 80, 80, 80]
+    js = (f'import {{ decoyGap, decoyMin }} from "./site/js/puzzle/plan.js";'
+          f'console.log(JSON.stringify([{radii}.map(decoyGap), {radii}.map(decoyMin)]));')
     out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=EX.parent, capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == want
 
