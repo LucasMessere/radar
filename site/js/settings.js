@@ -808,10 +808,10 @@ function printFiles() {
   const spare = (list) => [...new Set(list)].sort().flatMap((x) => [...list.filter((y) => y === x), x]);   // plus one spare of each kind
   const sig = (n) => P3.signature(solidPiece(n), S), body = (n) => P3.pieceSolids(solidPiece(n), S).body;
   const list = (names) => names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ");
-  // first a real piece of the game, to try the printer, with its sides in the same filament just to test the fit
-  const [test, ...others] = state.pieces.j0, sides = solidPiece(test).sides.length;
-  out.push({ name: "1_test-piece.stl", what: `Print this first: the real piece ${list([test])}, with ${sides} loose sides to try in its slots. Do not glue these: the coloured ones come later`,
-    pieces: [test], sig: `test ${sig(test)}`, tris: () => P3.plate([body(test), ...Array(sides).fill(P3.sideSolid(S))]) });
+  // first a real piece of the game, to try the printer; the coloured sides are always in files of their own
+  const [test, ...others] = state.pieces.j0;
+  out.push({ name: "1_test-piece.stl", what: `Print this first: the real piece ${list([test])}, alone. Try its slots with sides from the ${[...new Set(solidPiece(test).sides.map((x) => x[3]))].join(" or ")} file`,
+    pieces: [test], sig: `alone ${sig(test)}`, tris: () => P3.plate([body(test)]) });
   // then the rest on one plate; if some were already downloaded, only the new ones
   const todo = others.filter((n) => state.printed.pieces[n] !== sig(n)), names = todo.length ? todo : others;
   if (names.length) out.push({ name: "2_other-pieces.stl", what: `When the test piece is right: the ${names.length === others.length ? `${names.length} other pieces` : `${names.length} new or changed`}, ${list(names)}`,
