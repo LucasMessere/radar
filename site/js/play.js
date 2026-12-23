@@ -1,7 +1,7 @@
 // "Play this puzzle": the owner solves a day's grid himself (without seeing the solution) to
 // judge how hard it is. Tap a piece, rotate it, tap the grid: the piece's first square (top
 // row, leftmost) lands on the square tapped. Tap a placed piece to take it back.
-import { Grid, parsePiece, rc, rowOf, colOf, parseCellName, COLORS, sideLine } from "./puzzle/polyomino.js";
+import { Grid, parsePiece, rc, rowOf, colOf, parseCellName, COLORS, SYMBOL_GLYPHS, sideLine } from "./puzzle/polyomino.js";
 import { Solution, check, textFr } from "./puzzle/constraints.js";
 import { glyph, messageText } from "./puzzle/glyphs.js";
 
@@ -139,6 +139,8 @@ export function openPlay(day, k, lib, onSolved) {
       const g = svgEl("g", { "data-cell": c, class: "play__cell" });
       g.append(svgEl("rect", { x, y, width: S, height: S, fill: p ? p.tint : "var(--paper)", stroke: "var(--ink)", "stroke-width": 1.5 }));
       if (p) {
+        const sym = symbolsOf(p).find(([k, s]) => k === c && SYMBOL_GLYPHS[s]);
+        if (sym) g.append(svgEl("text", { x: x + S / 2, y: y + S * 0.7, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" }, SYMBOL_GLYPHS[sym[1]]));
         for (const [k, d, color] of edgesOf(p)) if (k === c) {
           const [x1, y1, x2, y2] = sideLine(x, y, S, d, 4);
           g.append(svgEl("line", { x1, y1, x2, y2, stroke: COLORS[color], "stroke-width": 7, "data-side": `${d}${color}` }));
@@ -162,6 +164,7 @@ export function openPlay(day, k, lib, onSolved) {
       const h = Math.max(...sh.cells.map((q) => q[0])) + 1, w = Math.max(...sh.cells.map((q) => q[1])) + 1;
       const svg = svgEl("svg", { viewBox: `-1 -1 ${w * S2 + 2} ${h * S2 + 2}`, width: w * S2 + 2, height: h * S2 + 2, "aria-hidden": "true" });
       for (const [r, c] of sh.cells) svg.append(svgEl("rect", { x: c * S2, y: r * S2, width: S2, height: S2, fill: p.tint, stroke: "var(--ink)" }));
+      for (const [r, c, s] of sh.symbols) if (SYMBOL_GLYPHS[s]) svg.append(svgEl("text", { x: c * S2 + S2 / 2, y: r * S2 + S2 * 0.8, "text-anchor": "middle", "font-size": 12, fill: "var(--ink)" }, SYMBOL_GLYPHS[s]));
       for (const [r, c, d, color] of sh.edges) {
         const [x1, y1, x2, y2] = sideLine(c * S2, r * S2, S2, d, 1.5);
         svg.append(svgEl("line", { x1, y1, x2, y2, stroke: COLORS[color], "stroke-width": 4 }));

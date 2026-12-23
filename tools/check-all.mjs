@@ -44,6 +44,8 @@ const jobs = [
   run("phone-size", node, ["tools/e2e.mjs", join(out, "phone-size"), base, "390x844"], { E2E_PART: "tablet" }),
   run("tablet-size", node, ["tools/e2e.mjs", join(out, "tablet-size"), base, "1180x820"], { E2E_PART: "tablet" }),
   run("phone-walk", node, ["tools/e2e.mjs", join(out, "phone-walk"), base, "390x844"], { E2E_PART: "phone" }),
+  run("pieces-3d", node, ["tools/pieces-check.mjs", join(out, "pieces"), base])
+    .then((ok) => ok && run("stl-files", py, ["tools/check_stl.py", join(out, "pieces", "stl", "all.zip")])),
   run("settings", node, ["tools/settings-e2e.mjs", join(out, "settings"), base]),
 ];
 // the offline check needs https

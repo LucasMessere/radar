@@ -113,7 +113,7 @@ Leaflet, geographiclib.
 ## Coloured sides
 
 Each piece has 1 or 2 coloured sides (red, blue, yellow, green), listed in `PIECE_LIB` in `site/js/settings.js`.
-They replace the old symbols in the settings page; the Python `grids` command still uses symbols.
+Some also carry an icon. The Python `grids` command still uses icons only.
 `node tools/rules-check.mjs <exported-game.json>` recounts the solutions with separate code.
 
 ## Live link iPad -> phone
@@ -126,3 +126,13 @@ Netlify by hand) the game works as before, without live circles.
 - Check on this PC: `npm install` in `tools/netlify` once, then `node tools/link-check.mjs`.
 - Upload (from `tools/netlify`, after `npx netlify login` once):
   `npx netlify deploy --prod --no-build --site <site name> --dir ../../output/netlify --functions functions`
+
+## Pieces to print in 3D
+
+Settings page, step 4 "Pieces": 3D view and STL files, always made from the pieces chosen in step 3
+(`site/js/pieces3d.js` makes the shapes, `pieces-view.js` shows them; three.js and manifold are in `site/vendor/`).
+One file per envelope, one for the icons, one per colour of side, and a fit test to print first.
+Sizes to adjust after the fit test are at the top of `pieces3d.js` (`FIT` = play in the slots, `GAP` = play between pieces).
+Checks: `node tools/pieces-check.mjs <outDir> [address]`, then `python tools/check_stl.py <outDir>/stl/all.zip`.
+
+The grids are made for an A5 board (6 squares of 16 mm): `tools/make_grids_svg.py` also writes one A5 sheet per day.

@@ -94,8 +94,8 @@ export const checkAll = (cs, sol) => cs.every((c) => check(c, sol));
 
 // Preference when several rules work: symbol rules first, "cell stays visible" last (gives a lot away).
 // Coloured sides come before everything.
-export const PREFERENCE = { sides_meet: -1, sides_apart: -1, side_visible: -0.5, side_border: -0.5, side_not_border: 0, side_not_visible: 0, col_has: 0, row_has: 0, row_pieces: 0, col_pieces: 0, same_row: 1, same_col: 1, adjacent: 1,
-  pieces_touch: 1, col_not: 2, row_not: 2, not_adjacent: 2, pieces_apart: 2, cell_is: 3, piece_not_edge: 3,
+export const PREFERENCE = { sides_meet: -1, sides_apart: -1, side_visible: -0.5, side_border: -0.5, side_not_border: 0, side_not_visible: 0, col_has: 0, row_has: 0, row_pieces: 0, col_pieces: 0, same_row: 1, same_col: 1, adjacent: -0.75,
+  pieces_touch: 1, col_not: 2, row_not: 2, not_adjacent: 0.5, pieces_apart: 2, cell_is: 3, piece_not_edge: 3,
   piece_touches_edge: 3, cell_visible: 5 };
 
 /** Every rule that is TRUE for this solution (the day's rule is picked among them). */
@@ -158,7 +158,9 @@ export function candidates(sol, pieceNames) {
 export function textFr(c, labels = {}) {
   const a = SYMBOL_FR[c.symbol] || "", b = SYMBOL_FR[c.symbol2] || "", g = SYMBOL_GLYPHS[c.symbol] || "";
   const col = COLOR_FR[c.symbol], col2 = COLOR_FR[c.symbol2];
+  if (col2 && !col) return textFr({ ...c, symbol: c.symbol2, symbol2: c.symbol }, labels);   // the colour first
   if (col) {
+    const other = col2 ? `un côté ${col2}` : b;
     const one = `un côté ${col}`, none = `aucun côté ${col}`, same = col === col2;
     const t = {
       sides_meet: same ? `deux côtés ${col}s sont collés l'un à l'autre` : `${one} est collé à un côté ${col2}`,
@@ -167,7 +169,7 @@ export function textFr(c, labels = {}) {
       side_visible: `${one} donne sur une case visible`, side_not_visible: `${none} ne donne sur une case visible`,
       col_has: `${one} en colonne ${c.col}`, row_has: `${one} en ligne ${c.row}`,
       col_not: `${none} en colonne ${c.col}`, row_not: `${none} en ligne ${c.row}`, cell_is: `${one} sur la case ${c.cell}`,
-      same_row: `${one} et un côté ${col2} sont sur la même ligne`, same_col: `${one} et un côté ${col2} sont dans la même colonne`,
+      same_row: `${one} et ${other} sont sur la même ligne`, same_col: `${one} et ${other} sont dans la même colonne`,
     }[c.type];
     if (t) return t;
   }

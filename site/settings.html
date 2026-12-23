@@ -41,7 +41,8 @@
     <button class="step" data-tab="places" aria-current="page"><b>1</b> Places</button>
     <button class="step" data-tab="circles"><b>2</b> Circles</button>
     <button class="step" data-tab="puzzles"><b>3</b> Puzzles</button>
-    <button class="step" data-tab="publish"><b>4</b> Publish</button>
+    <button class="step" data-tab="pieces"><b>4</b> Pieces</button>
+    <button class="step" data-tab="publish"><b>5</b> Publish</button>
   </nav>
 
   <!-- 1 PLACES -->
@@ -101,8 +102,8 @@
 
   <!-- 3 PUZZLES -->
   <section class="tab" id="tab-puzzles" hidden>
-    <p class="lead">One grid per day. Once the pieces are placed, only 10 squares stay visible: J, -, the day, a pin, the distance in 5 squares and km. The grid also holds extra J, -, pins, dots and km squares that the pieces hide. The pieces have coloured sides, and most rules are about them. “Glued” means two coloured sides lie flat against each other. Each day adds a rule (drawn on the photo card) so there is only one solution. Pieces only ever add up: a piece given one day stays in every later grid.</p>
-    <label class="check"><input type="checkbox" id="rows-cols"> Rules the generator picks: coloured sides, rows and columns only</label>
+    <p class="lead">One grid per day. Once the pieces are placed, only 10 squares stay visible: J, -, the day, a pin, the distance in 5 squares and km. The grid also holds extra J, -, pins, dots and km squares that the pieces hide. The pieces carry icons and coloured sides, and most rules are about them. “Glued” means two coloured sides lie flat against each other. Each day adds a rule (drawn on the photo card) so there is only one solution. Pieces only ever add up: a piece given one day stays in every later grid.</p>
+    <label class="check"><input type="checkbox" id="rows-cols"> Rules the generator picks: icons, coloured sides, rows and columns only</label>
     <div class="row">
       <button class="btn btn--small btn--ghost" id="one-a-day" type="button">One new piece every day</button>
       <span class="hint" id="one-a-day-msg" role="status"></span>
@@ -110,6 +111,8 @@
     <div class="row">
       <label class="lbl lbl--inline" for="grid-cols">Grid width</label>
       <select id="grid-cols"></select>
+      <label class="lbl lbl--inline" for="cell-mm">Square size</label>
+      <select id="cell-mm"></select>
       <span class="hint" id="grid-cols-mm"></span>
     </div>
     <p class="hint">Every day's grid has this width (it slides into your holder); only the number of rows can grow.</p>
@@ -121,10 +124,39 @@
     </div>
     <pre class="log" id="gen-log" role="log" aria-live="polite"></pre>
     <div id="cards"></div>
+    <div class="next"><button class="btn" data-go="pieces">Next: pieces to print</button></div>
+  </section>
+
+  <!-- 4 PIECES -->
+  <section class="tab" id="tab-pieces" hidden>
+    <p class="lead">The pieces to print on your 3D printer. Icons and coloured sides are printed apart, then glued into their slots. Add or remove pieces in step 3 and this page follows.</p>
+    <p class="hint" id="pieces-msg" role="status"></p>
+    <div class="row">
+      <label class="lbl lbl--inline" for="view-day">Show</label>
+      <select id="view-day"></select>
+      <label class="check"><input type="checkbox" id="view-apart"> Lift the parts to glue</label>
+    </div>
+    <div class="view3d" id="view3d"></div>
+    <p class="hint">Drag to turn, pinch or use the wheel to zoom.</p>
+    <h2>Files to print</h2>
+    <div class="row"><button class="btn" id="print-all" type="button">Download everything (zip)</button></div>
+    <ul class="prints" id="print-list"></ul>
+    <p class="hint" id="print-gone"></p>
+    <details>
+      <summary>How to print and glue</summary>
+      <ol>
+        <li>Print the fit test first. The icon and the strip should drop in without force. If not, tell me: “too tight” or “too loose”.</li>
+        <li>Lay everything flat, without supports. Layers of 0.2 mm, normal 0.4 mm nozzle, printed at 100 %.</li>
+        <li>For the two-colour look, change the filament at a height of 3 mm (your slicer calls it “pause” or “change filament at layer”): light below, dark blue above. In one colour, the drawing still shows as a relief.</li>
+        <li>Print the icons in a dark or bright colour, and each side file in its own colour.</li>
+        <li>Put a small drop of glue in each slot and press the part in. The top ends level with the drawing.</li>
+        <li>The number under each piece (P1, P2…) tells you which one it is.</li>
+      </ol>
+    </details>
     <div class="next"><button class="btn" data-go="publish">Next: publish</button></div>
   </section>
 
-  <!-- 4 PUBLISH -->
+  <!-- 5 PUBLISH -->
   <section class="tab" id="tab-publish" hidden>
     <h2>Try it</h2>
     <p class="hint">Plays your game on this device only, with every day open and the answers in the menu.</p>

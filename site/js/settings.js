@@ -5,7 +5,7 @@ import { searchPlace } from "./search.js";
 import { circlePoints, exactSides } from "./geo.js";
 import { autoPair, computePlan, dist, suggestSpots } from "./puzzle/plan.js";
 import { buildGame } from "./puzzle/build.js";
-import { COLORS, parsePiece, sideLine } from "./puzzle/polyomino.js";
+import { COLORS, parsePiece, sideLine, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
 import { textFr } from "./puzzle/constraints.js";
 import { openPlay } from "./play.js";
 import { radiusKey } from "./radius.js";
@@ -20,19 +20,20 @@ const DAY_IDS = ["j6", "j5", "j4", "j3", "j2", "j1"];
 const ALL_IDS = [...DAY_IDS, "j0"];
 const BOX_IDS = ["A", "B", "C"];
 const PIECE_LIB = {
+  // shape: X = plain square, ^ o - + * = square with an icon (never on the square of a coloured side)
   // edges: the coloured sides, as "square + side (n/e/s/w) : colour"
-  P1: { label: "L", shape: "XX\nX.\nX.", edges: "B1e:red A2w:blue" },
-  P2: { label: "T", shape: "XXX\n.X.", edges: "C1e:red B2s:blue" },
-  P3: { label: "S", shape: ".XX\nXX.", edges: "C1n:blue A2s:yellow" },
-  P4: { label: "P", shape: "XX\nXX\nX.", edges: "B2e:yellow A1n:red" },
-  P5: { label: "J", shape: "X...\nXXXX", edges: "D2e:green A1n:yellow" },
+  P1: { label: "L", shape: "^X\nX.\nX.", edges: "B1e:red A2w:blue" },
+  P2: { label: "T", shape: "XoX\n.X.", edges: "C1e:red B2s:blue" },
+  P3: { label: "S", shape: ".XX\nX-.", edges: "C1n:blue A2s:yellow" },
+  P4: { label: "P", shape: "XX\n+X\nX.", edges: "B2e:yellow A1n:red" },
+  P5: { label: "J", shape: "X...\nX*XX", edges: "D2e:green A1n:yellow" },
   P6: { label: "U", shape: "X.X\nXXX", edges: "B2s:green C1e:blue" },
   P7: { label: "Y", shape: ".X..\nXXXX", edges: "B1n:red D2s:yellow" },
   P8: { label: "I", shape: "XXX", edges: "A1w:green" },
-  P9: { label: "V", shape: "X..\nX..\nXXX", edges: "C3e:blue A1w:green" },
-  P10: { label: "Z", shape: "XX.\n.X.\n.XX", edges: "A1w:yellow C3s:red" },
-  P11: { label: "O", shape: "XX\nXX", edges: "A1n:green B2e:blue" },
-  P12: { label: "W", shape: "X..\nXX.\n.XX", edges: "A1n:red C3e:green" },
+  P9: { label: "V", shape: "X..\nX..\n-XX", edges: "C3e:blue A1w:green" },
+  P10: { label: "Z", shape: "XX.\n.+.\n.XX", edges: "A1w:yellow C3s:red" },
+  P11: { label: "O", shape: "XX\n*X", edges: "A1n:green B2e:blue" },
+  P12: { label: "W", shape: "X..\nX^.\n.XX", edges: "A1n:red C3e:green" },
 };
 const SCHEDULE = { j6: 3, j5: 4, j4: 5, j3: 6, j2: 7, j1: 8, j0: 9 };  // one new piece a day
 const MAX_BOXES = 3;    // 6 places, at least 2 per box   // pieces P1..Pn each day
@@ -68,7 +69,7 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    home_radius_km: null, rules: {}, rows_cols_only: true, grid_cols: 8, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
+    home_radius_km: null, rules: {}, rows_cols_only: true, grid_cols: 6, cell_mm: 16, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
     grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
@@ -85,10 +86,9 @@ async function codeKey(c) {
   return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("radar-owner-store"), iterations: 150000 },
     base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-/** Pieces used to carry symbols; now they have coloured sides: drop the rules and puzzles made with symbols. */
+/** Settings saved before the coloured sides and the A5 board: drop the old puzzles, use the new sizes. */
 function noSymbols(s) {
-  const old = (c) => c.symbol && !COLORS[c.symbol];
-  for (const id of Object.keys(s.rules || {})) s.rules[id] = s.rules[id].filter((c) => !old(c));
+  if (!s.board) { s.board = "a5"; s.grid_cols = 6; s.cell_mm = 16; }   // the grids now sit on an A5 board
   if (s.grids?.days?.some((d) => d.solution.pieces.some((p) => !p.edges))) s.grids = null;
   return s;
 }
@@ -136,6 +136,7 @@ function show(tab) {
   if (tab === "places") setTimeout(() => { mapP.invalidateSize(); drawPlacesMap(true); }, 30);
   if (tab === "circles") setTimeout(() => { mapC.invalidateSize(); renderCircles(); }, 30);
   if (tab === "puzzles") renderPuzzles();
+  if (tab === "pieces") renderPieces();
   if (tab === "publish") renderPublish();
 }
 
@@ -395,11 +396,13 @@ function renderCircles() {
 const RULE_TYPES = { sides_meet: "a coloured side is glued to another", sides_apart: "coloured sides are never glued",
                      side_border: "a coloured side is on the edge of the grid", side_not_border: "no coloured side on the edge of the grid",
                      side_visible: "a coloured side faces a visible square", side_not_visible: "no coloured side faces a visible square",
-                     col_has: "a coloured side in a column", row_has: "a coloured side in a row", col_not: "no coloured side in a column",
-                     row_not: "no coloured side in a row", cell_is: "a coloured side on a square",
+                     adjacent: "an icon touches another icon", not_adjacent: "an icon never touches another",
+                     col_has: "an icon or coloured side in a column", row_has: "an icon or coloured side in a row",
+                     col_not: "no such icon or side in a column", row_not: "no such icon or side in a row",
+                     cell_is: "an icon or coloured side on a square",
                      row_pieces: "number of pieces in a row", col_pieces: "number of pieces in a column",
                      pieces_touch: "a piece touches another", pieces_apart: "a piece does not touch another" };
-const ROWCOL = ["sides_meet", "sides_apart", "side_border", "side_not_border", "side_visible", "side_not_visible", "col_has", "row_has", "col_not", "row_not", "row_pieces", "col_pieces"];
+const ROWCOL = ["sides_meet", "sides_apart", "side_border", "side_not_border", "side_visible", "side_not_visible", "adjacent", "not_adjacent", "col_has", "row_has", "col_not", "row_not", "row_pieces", "col_pieces"];
 // one new piece every day: 3 on the first day, then one more each day
 const SCHEDULE_ONE_A_DAY = { j6: 3, j5: 4, j4: 5, j3: 6, j2: 7, j1: 8, j0: 9 };
 const libPiece = (n) => parsePiece(n, PIECE_LIB[n].shape, PIECE_LIB[n].label, PIECE_LIB[n].edges);
@@ -418,7 +421,7 @@ function setPiece(k, name, on) {
 }
 
 /** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
-const configKey = (p) => JSON.stringify(["sides", planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only, state.grid_cols,
+const configKey = (p) => JSON.stringify(["icons", state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only, state.grid_cols,
                                           ALL_IDS.map((id) => [state.blocked[id] || 0, state.level[id] || "normal"])]);
 
 function pieceSvg(name) {
@@ -433,6 +436,11 @@ function pieceSvg(name) {
     Object.entries({ x: c * S, y: r * S, width: S, height: S, fill: "currentColor", "fill-opacity": 0.25, stroke: "currentColor" }).forEach(([k, v]) => q.setAttribute(k, v));
     svg.append(q);
   }
+  for (const [r, c, s] of pc.shape.symbols) if (SYMBOL_GLYPHS[s]) {
+    const t = document.createElementNS(ns, "text");
+    Object.entries({ x: c * S + S / 2, y: r * S + S * 0.82, "text-anchor": "middle", "font-size": 11, fill: "currentColor" }).forEach(([k, v]) => t.setAttribute(k, v));
+    t.textContent = SYMBOL_GLYPHS[s]; svg.append(t);
+  }
   for (const [r, c, d, color] of pc.shape.edges) {
     const t = document.createElementNS(ns, "line"), [x1, y1, x2, y2] = sideLine(c * S, r * S, S, d, 1.5);
     Object.entries({ x1, y1, x2, y2, stroke: COLORS[color], "stroke-width": 4 }).forEach(([k, v]) => t.setAttribute(k, v));
@@ -446,24 +454,30 @@ function ruleForm(k, done) {
   const id = ALL_IDS[k], syms = symbolsOf(state.pieces[id]);
   const uid = `rule-${id}`;
   const type = el("select", { id: `${uid}-t` }, Object.entries(RULE_TYPES).map(([t, txt]) => el("option", { value: t }, txt)));
-  const colorSel = (sfx) => el("select", { id: `${uid}-${sfx}` }, syms.map((s) => el("option", { value: s }, s)));
-  const sym = colorSel("s"), sym2 = colorSel("s2");
+  const sym = el("select", { id: `${uid}-s` }), sym2 = el("select", { id: `${uid}-s2` });
+  /** Coloured sides only, icons only, or both, depending on the rule. */
+  const marksFor = (t) => {
+    const ok = syms.filter((s) => (t.startsWith("side") ? COLORS[s] : /adjacent/.test(t) ? SYMBOL_GLYPHS[s] : true));
+    for (const q of [sym, sym2]) { const was = q.value; q.replaceChildren(...ok.map((s) => el("option", { value: s }, SYMBOL_GLYPHS[s] ? `${SYMBOL_GLYPHS[s]} ${s}` : `${s} side`))); if (ok.includes(was)) q.value = was; }
+    if (/adjacent/.test(t) && sym.value === sym2.value && ok.length > 1) sym2.selectedIndex = 1;
+  };
   const where = el("input", { id: `${uid}-w`, autocomplete: "off", autocapitalize: "characters", placeholder: "B" });
   const count = el("input", { id: `${uid}-n`, inputmode: "numeric", autocomplete: "off", placeholder: "3" });
   const pieceSel = (sfx) => el("select", { id: `${uid}-${sfx}` }, state.pieces[id].map((n) => el("option", { value: n }, `${PIECE_LIB[n].label} (${n})`)));
   const pa = pieceSel("pa"), pb = pieceSel("pb");
   if (pb.options.length > 1) pb.selectedIndex = 1;
   const msg = el("p", { class: "err", role: "status" });
-  const fSym = el("div", {}, el("label", { class: "lbl", for: `${uid}-s` }, "Colour"), sym);
-  const fSym2 = el("div", {}, el("label", { class: "lbl", for: `${uid}-s2` }, "Other colour (can be the same)"), sym2);
+  const fSym = el("div", {}, el("label", { class: "lbl", for: `${uid}-s` }, "Icon or side"), sym);
+  const fSym2 = el("div", {}, el("label", { class: "lbl", for: `${uid}-s2` }, "The other one"), sym2);
   const fWhere = el("div", {}, el("label", { class: "lbl", for: `${uid}-w` }, "Column, row or square"), where);
   const fCount = el("div", {}, el("label", { class: "lbl", for: `${uid}-n` }, "How many pieces"), count);
   const fPa = el("div", {}, el("label", { class: "lbl", for: `${uid}-pa` }, "Piece"), pa);
   const fPb = el("div", {}, el("label", { class: "lbl", for: `${uid}-pb` }, "Other piece"), pb);
   const hintFor = () => {
     const t = type.value, pieces = t.startsWith("pieces_"), counts = t.endsWith("_pieces");
+    marksFor(t);
     where.placeholder = { col_has: "B", col_not: "B", row_has: "3", row_not: "3", cell_is: "C2", row_pieces: "3", col_pieces: "B" }[t] || "";
-    fSym.hidden = pieces || counts; fSym2.hidden = !t.startsWith("sides_"); fWhere.hidden = pieces || t.startsWith("side"); fCount.hidden = !counts; fPa.hidden = fPb.hidden = !pieces;
+    fSym.hidden = pieces || counts; fSym2.hidden = !(t.startsWith("sides_") || /adjacent/.test(t)); fWhere.hidden = pieces || t.startsWith("side") || /adjacent/.test(t); fCount.hidden = !counts; fPa.hidden = fPb.hidden = !pieces;
   };
   type.onchange = hintFor;
   const add = () => {
@@ -476,7 +490,8 @@ function ruleForm(k, done) {
     } else if (t.startsWith("pieces_")) {
       if (pa.value === pb.value) { msg.textContent = "Pick two different pieces."; return; }
       rule = { type: t, piece: pa.value, piece2: pb.value };
-    } else if (t.startsWith("sides_")) {
+    } else if (t.startsWith("sides_") || /adjacent/.test(t)) {
+      if (/adjacent/.test(t) && sym.value === sym2.value) { msg.textContent = "Pick two different icons."; return; }
       rule = { type: t, symbol: sym.value, symbol2: sym2.value };
     } else if (t.startsWith("side_")) {
       rule = { type: t, symbol: sym.value };
@@ -539,18 +554,23 @@ function dayBlock(k, d, stale) {
     d ? card(d, k, stale) : null);
 }
 
-const CELL_MM = 20;
+const A5 = [148, 210], CLIP = 30;                         // the board, and what its metal clip covers at the top (mm)
+const maxRows = () => Math.floor((A5[1] - CLIP - 10) / state.cell_mm);
 function renderPuzzles(focusK) {
   $("rows-cols").checked = !!state.rows_cols_only;
-  $("grid-cols").replaceChildren(...[5, 6, 7, 8, 9].map((n) => el("option", { value: n, selected: n === state.grid_cols }, `${n} squares`)));
-  $("grid-cols-mm").textContent = `= ${state.grid_cols * CELL_MM} mm`;
+  $("grid-cols").replaceChildren(...[5, 6, 7, 8].map((n) => el("option", { value: n, selected: n === state.grid_cols }, `${n} squares`)));
+  $("cell-mm").replaceChildren(...[14, 15, 16, 17, 18, 20].map((n) => el("option", { value: n, selected: n === state.cell_mm }, `${n} mm`)));
+  const left = A5[0] - state.grid_cols * state.cell_mm - 10;    // 5 mm on the right, 5 mm between the rules and the grid
+  $("grid-cols-mm").textContent = `Grid ${state.grid_cols * state.cell_mm} mm wide, at most ${maxRows()} rows (${maxRows() * state.cell_mm} mm). ` +
+    (left >= 30 ? `Room for the rules on the left of the A5 board: ${left} mm.` : `Only ${Math.max(0, left)} mm left for the rules: choose fewer or smaller squares.`);
+  $("grid-cols-mm").classList.toggle("err", left < 30);
   // what the owner needs to design the holder: the fixed width and the tallest grid
   const gd = state.grids?.days || [];
   if (gd.length) {
     const tall = gd.reduce((a, d) => (d.rows > a.rows ? d : a));
     const code = (d) => `J-${d.n ?? 6 - ALL_IDS.indexOf(d.id)}`;
-    $("grid-holder").textContent = `Holder: every grid is ${gd[0].cols} squares wide (${gd[0].cols * CELL_MM} mm). ` +
-      `Tallest grid: ${tall.rows} rows (${tall.rows * CELL_MM} mm), on ${code(tall)}. Rows by day: ${gd.map((d) => `${code(d)} ${d.rows}`).join(", ")}. Squares are ${CELL_MM} mm.`;
+    $("grid-holder").textContent = `Holder: every grid is ${gd[0].cols} squares wide (${gd[0].cols * state.cell_mm} mm). ` +
+      `Tallest grid: ${tall.rows} rows (${tall.rows * state.cell_mm} mm), on ${code(tall)}. Rows by day: ${gd.map((d) => `${code(d)} ${d.rows}`).join(", ")}. Squares are ${state.cell_mm} mm.`;
   } else $("grid-holder").textContent = "";
   renderDifficulty();
   const p = getPlan();
@@ -585,7 +605,7 @@ function generate(reroll) {
     renderPuzzles();
   };
   w.onerror = () => { log.textContent += "\nThe generator crashed. Reload the page and try again."; $("gen-btn").disabled = $("reroll-btn").disabled = false; };
-  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed, allowed: state.rows_cols_only ? ROWCOL : null, cols: state.grid_cols });
+  w.postMessage({ lib: PIECE_LIB, days, digits: p.digits, seed: state.seed, allowed: state.rows_cols_only ? ROWCOL : null, cols: state.grid_cols, rows: maxRows() });
 }
 
 const parseName = (n) => [Number(n.slice(1)) - 1, n.charCodeAt(0) - 65];
@@ -601,7 +621,7 @@ function gridSvg(d, solved) {
   const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
   const signal = getComputedStyle(document.documentElement).getPropertyValue("--signal").trim();
   const owner = {};
-  if (solved) d.solution.pieces.forEach((p, i) => p.cells.forEach((c) => { owner[c] = { i }; }));
+  if (solved) d.solution.pieces.forEach((p, i) => p.cells.forEach((c) => { owner[c] = { i, sym: p.symbols[c] }; }));
   const vis = new Set(d.solution.holes);
   const blockedSet = new Set(d.blocked || []);
   for (const [name, ch] of Object.entries(d.chars)) {
@@ -613,6 +633,7 @@ function gridSvg(d, solved) {
     }
     add("rect", { x, y, width: S, height: S, fill: solved && o ? TINTS[o.i % TINTS.length] : "none", stroke: ink, "stroke-width": 1.5 });
     if (solved && o) {
+      if (o.sym) add("text", { x: x + S / 2, y: y + S * 0.7, "text-anchor": "middle", "font-size": 26, fill: ink }, SYMBOL_GLYPHS[o.sym]);
       // the coloured sides are drawn last, over the outlines
     } else {
       const v = solved && vis.has(name);
@@ -776,12 +797,106 @@ function printPack() {
   const used = new Set(state.pieces.j0);
   const pieces = Object.fromEntries(Object.entries(PIECE_LIB).filter(([k]) => used.has(k)).map(([k, v]) => {
     const pc = parsePiece(k, v.shape, v.label, v.edges);
-    return [k, { label: v.label, cells: pc.shape.cells, symbols: [], edges: pc.shape.edges.map(([r, c, d, s]) => [[r, c], d, s]) }];
+    return [k, { label: v.label, cells: pc.shape.cells, symbols: pc.shape.symbols.filter((x) => SYMBOL_GLYPHS[x[2]]).map(([r, c, s]) => [[r, c], s]), edges: pc.shape.edges.map(([r, c, d, s]) => [[r, c], d, s]) }];
   }));
   const plan = { ...p, days: p.days.map((d, k) => ({ ...d, photo: `photos/${d.id}.jpg` })),
                  settings: { ...p.settings, start_date: state.start_date, final_message: state.final_message } };
-  download("radar-print-pack.json", { plan, grids: { seed: state.grids.seed, cell_mm: 20, days: state.grids.days, pieces } });
+  download("radar-print-pack.json", { plan, grids: { seed: state.grids.seed, cell_mm: state.cell_mm, days: state.grids.days, pieces } });
   $("backup-msg").textContent = "Print pack downloaded. Keep it private: it contains the answers.";
+}
+
+// ---------------------------------------------------------------- 4. pieces to print
+// Always made from the pieces chosen in step 3, so the list follows every change.
+
+let P3 = null, V3 = null, prints = [], shownKey = "";
+const DAY_CODE = (id) => `J-${id.slice(1)}`;
+/** One piece as the 3D generator wants it. */
+function solidPiece(name) {
+  const s = libPiece(name).shape;
+  return { name, cells: s.cells, icons: s.symbols.filter((x) => SYMBOL_GLYPHS[x[2]]), sides: s.edges };
+}
+/** The pieces that are new each day: what goes in that day's envelope. */
+const newPieces = () => ALL_IDS.map((id, k) => ({ id, names: state.pieces[id].filter((n) => !k || !state.pieces[ALL_IDS[k - 1]].includes(n)) }));
+
+/** Every file to print: {name, what, qty, pieces, sig, tris()}. */
+function printFiles() {
+  const S = state.cell_mm, used = state.pieces.j0.map(solidPiece), out = [];
+  const spare = (list) => [...new Set(list)].sort().flatMap((x) => [...list.filter((y) => y === x), x]);   // plus one spare of each kind
+  out.push({ name: "0_fit-test.stl", what: "Print this first: a small test of the slots, with one icon and one side", sig: `fit ${S}`, tris: () => P3.plate(P3.fitTest(S)) });
+  for (const { id, names } of newPieces()) if (names.length) {
+    out.push({ name: `${DAY_CODE(id)}_envelope.stl`, what: `Envelope ${DAY_CODE(id)}: ${names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ")}`, pieces: names,
+      sig: JSON.stringify(names.map((n) => P3.signature(solidPiece(n), S))), tris: () => P3.plate(names.map((n) => P3.pieceSolids(solidPiece(n), S).body)) });
+  }
+  const icons = spare(used.flatMap((p) => p.icons.map((x) => x[2])));
+  if (icons.length) out.push({ name: "icons.stl", what: `Icons to glue in: ${icons.map((k) => SYMBOL_GLYPHS[k]).join(" ")} (one spare of each)`, sig: `icons ${icons} ${S}`,
+    tris: () => P3.plate(icons.map((k) => P3.iconSolid(k, S)), 90) });
+  const colors = spare(used.flatMap((p) => p.sides.map((x) => x[3])));
+  for (const c of new Set(colors)) {
+    const n = colors.filter((x) => x === c).length;
+    out.push({ name: `sides-${c}.stl`, what: `${n} ${c} sides to glue in (one is a spare)`, sig: `sides ${n} ${S}`, tris: () => P3.plate(Array(n).fill(P3.sideSolid(S)), 90) });
+  }
+  return out;
+}
+
+/** What is already downloaded, and what changed since. */
+function printState(f) {
+  if (state.printed.files[f.name] === f.sig) return ["ok", "Downloaded"];
+  if (f.pieces?.every((n) => state.printed.pieces[n] === P3.signature(solidPiece(n), state.cell_mm))) return ["ok", "Same pieces as before: nothing to print again"];
+  return ["new", state.printed.files[f.name] ? "Changed: print again" : "To print"];
+}
+function markPrinted(files) {
+  for (const f of files) {
+    state.printed.files[f.name] = f.sig;
+    for (const n of f.pieces || []) state.printed.pieces[n] = P3.signature(solidPiece(n), state.cell_mm);
+  }
+  save(); listPrints();
+}
+function saveBlob(name, blob) {
+  const a = el("a", { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function listPrints() {
+  prints = printFiles();
+  $("print-list").replaceChildren(...prints.map((f) => {
+    const [cls, text] = printState(f);
+    return el("li", { class: `print print--${cls}` }, el("div", {}, el("b", {}, f.name), el("span", {}, f.what)), el("span", { class: "print__state" }, text),
+      el("button", { class: "btn btn--small", type: "button", "aria-label": `Download ${f.name}`,
+        onclick: () => { saveBlob(f.name, new Blob([P3.stl(f.tris())], { type: "model/stl" })); markPrinted([f]); } }, "STL"));
+  }));
+  const gone = Object.keys(state.printed.pieces).filter((n) => !state.pieces.j0.includes(n) && PIECE_LIB[n]);
+  $("print-gone").textContent = gone.length ? `Already downloaded but no longer in the game: ${gone.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ")}.` : "";
+}
+function drawPieces(keepCamera) {
+  const day = $("view-day").value, names = day === "all" ? state.pieces.j0 : newPieces().find((d) => d.id === day).names;
+  try {
+    V3.showPieces($("view3d"), names.map((n) => P3.pieceSolids(solidPiece(n), state.cell_mm)), { apart: $("view-apart").checked, keepCamera });
+  } catch (e) {
+    $("view3d").replaceChildren(el("p", { class: "hint" }, "This browser cannot show 3D. The STL files below still work."));
+    console.warn(e);
+  }
+}
+async function renderPieces() {
+  const msg = $("pieces-msg");
+  if (!P3) {
+    msg.textContent = "Loading the 3D tools…";
+    try { [P3, V3] = await Promise.all([import("./pieces3d.js"), import("./pieces-view.js")]); await P3.load3d(); }
+    catch (e) { P3 = null; msg.textContent = "The 3D tools could not load. Check the connection, then open this step again."; console.warn(e); return; }
+  }
+  msg.textContent = `${state.pieces.j0.length} pieces, squares of ${state.cell_mm} mm. This list follows the pieces chosen in step 3.`;
+  const days = newPieces().filter((d) => d.names.length), was = $("view-day").value;
+  $("view-day").replaceChildren(el("option", { value: "all" }, "All pieces"), ...days.map((d) => el("option", { value: d.id }, `Envelope ${DAY_CODE(d.id)}`)));
+  if (days.some((d) => d.id === was)) $("view-day").value = was;
+  listPrints();
+  const key = JSON.stringify([state.pieces.j0, state.cell_mm]);
+  drawPieces(key === shownKey); shownKey = key;
+}
+function wirePieces() {
+  $("view-day").onchange = () => drawPieces(false);
+  $("view-apart").onchange = () => drawPieces(true);
+  $("print-all").onclick = () => {
+    saveBlob("radar-pieces-stl.zip", P3.zip(prints.map((f) => ({ name: f.name, data: P3.stl(f.tris()) })))); markPrinted(prints);
+  };
 }
 
 // ---------------------------------------------------------------- start
@@ -806,6 +921,8 @@ function start() {
     save(); renderPuzzles();
     $("one-a-day-msg").textContent = "Done: 3 pieces on J-6, then one new piece every day (9 on J-0). Press “Generate puzzles”.";
   };
+  $("cell-mm").onchange = (e) => { state.cell_mm = Number(e.target.value); save(); renderPuzzles(); };
+  wirePieces();
   $("grid-cols").onchange = (e) => { state.grid_cols = Number(e.target.value); save(); renderPuzzles(); };
   $("final-message").oninput = (e) => { state.final_message = e.target.value; save(); };
   $("best-pairing").onclick = () => {

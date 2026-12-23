@@ -203,3 +203,18 @@ input[type="checkbox"] { width: 24px; min-height: 24px; height: 24px; accent-col
 .play .row { justify-content: center; }
 .diff .is-dip { color: var(--signal); font-weight: bold; }
 .diff th:not(:first-child) { text-align: right; }
+
+/* ---------- pieces to print ---------- */
+.view3d { height: min(560px, 70vh); border: 2px solid var(--ink); margin: 10px 0; background: #cfc7b2; }
+.view3d canvas { display: block; touch-action: none; }
+.prints { list-style: none; margin: 10px 0; padding: 0; border-top: 2px solid var(--ink); }
+.print { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--ink); }
+.print b, .print div span { display: block; font-weight: normal; }
+.print div span { font-size: 18px; opacity: .85; }
+.print__state { font-size: 18px; max-width: 12em; text-align: right; }
+.print--new .print__state { color: var(--signal); }
+@media (max-width: 560px) {
+  .print { grid-template-columns: 1fr auto; }
+  .print__state { grid-column: 1; grid-row: 2; text-align: left; }
+  .steps .step b { display: none; }
+}

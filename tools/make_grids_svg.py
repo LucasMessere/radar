@@ -6,7 +6,8 @@ Usage (from the src folder):
 <exported-game.json> is the package from the settings page's "Export game" button (it must hold the
 puzzles: step 3 "Generate puzzles" done); a grids.json from `python -m generator grids` works too.
 
-For each day, at actual size (20 mm squares):
+For each day, at actual size (squares as chosen on the settings page, 16 mm by default):
+  J-6_A5.svg        the sheet for the A5 board: grid on the right, the rules in force on the left
   J-6_grid.svg      what she gets: every square and its character (decoys included)
   J-6_solution.svg  the same grid with the pieces placed: one group per piece (its colour, outline
                     and coloured sides), and the 10 squares that stay visible in red
@@ -24,10 +25,13 @@ import argparse
 import json
 import re
 import sys
+import textwrap
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 SRC = Path(__file__).resolve().parent.parent
-CELL = 20.0                       # mm
+CELL = 16.0                       # mm; the exported game says its own size
+A5_W, A5_H, CLIP, MARGIN = 148.0, 210.0, 30.0, 5.0   # the board; the metal clip covers the top CLIP mm
 INK, SIGNAL, PAPER = "#1b1f3a", "#d7263d", "#ffffff"
 TINTS = ["#d2eaf5", "#ffe29a", "#d3e5c5", "#facecd", "#ebe1f1", "#fbdac0", "#dcf0f1", "#f6e7c3",
          "#e1f4d1", "#ffdfeb", "#e5f3ff", "#eedac7"]
@@ -176,6 +180,43 @@ def grid_svgs(day: dict, lib: dict) -> tuple[str, str]:
     return grid, sol
 
 
+def a5_svg(day: dict, grid: str) -> str:
+    """A5 portrait sheet: nothing under the clip, the grid at the right, every rule in force at the left."""
+    gw, gh = day["cols"] * CELL, day["rows"] * CELL
+    x0, y0 = A5_W - MARGIN - gw, CLIP + 7
+    if y0 + gh > A5_H - 3:
+        fail(f"{code(day)}: the grid ({gh:.0f} mm high) does not fit the A5 board. Choose smaller squares in step 3.")
+    room = x0 - 2 * MARGIN - 2
+    if room < 20:
+        fail(f"{code(day)}: only {room:.0f} mm left for the rules. Choose fewer or smaller squares in step 3.")
+    inner = re.sub(r"^.*?</title>|</svg>\s*$", "", grid, flags=re.S)
+    size, lines, y = 6.0, [], y0 + 5
+    chars = max(8, int(room / (size * 0.4)))
+    rules = day.get("rules_fr") or []
+    for k, rule in enumerate(rules):
+        color = SIGNAL if k >= len(rules) - 1 - len(day.get("extra_rules") or []) else INK    # today's new rule in red
+        for line in textwrap.wrap(rule, chars):
+            lines.append(f'<text x="{MARGIN}" y="{y:.1f}" font-family="VT323" font-size="{size}" fill="{color}">{escape(line)}</text>')
+            y += size * 0.95
+        y += 3
+    if y > A5_H - 2:
+        print(f"Note: {code(day)}: the list of rules is longer than the sheet, shorten it in Illustrator.")
+    names = ['<g id="column-letters-row-numbers">']
+    for c in range(day["cols"]):
+        names.append(f'<text x="{x0 + (c + 0.5) * CELL:.2f}" y="{y0 - 1.8:.2f}" font-family="VT323" font-size="6" text-anchor="middle" fill="{INK}">{chr(65 + c)}</text>')
+    for r in range(day["rows"]):
+        names.append(f'<text x="{x0 - 1.8:.2f}" y="{y0 + (r + 0.6) * CELL:.2f}" font-family="VT323" font-size="6" text-anchor="end" fill="{INK}">{r + 1}</text>')
+    dots = []                 # no square here: a dotted patch, like the website's map
+    for r in range(day["rows"]):
+        for c in range(day["cols"]):
+            if f"{chr(65 + c)}{r + 1}" not in day["chars"]:
+                dots += [f"M{(c + i / 12) * CELL:.2f} {(r + j / 12) * CELL:.2f}h{CELL / 12:.2f}v{CELL / 12:.2f}h-{CELL / 12:.2f}Z"
+                         for j in range(12) for i in range(12) if (i + j) % 2]
+    gaps = f'<path id="no-square" d="{"".join(dots)}" fill="{INK}"/>' if dots else ""
+    return svg_doc(A5_W, A5_H, f"{code(day)} A5 sheet", ['<g id="rules">', *lines, "</g>", *names, "</g>",
+                   f'<g id="grid" transform="translate({x0:.2f} {y0:.2f})">{gaps}{inner}</g>'])
+
+
 def pieces_svg(names: list[str], lib: dict) -> str:
     gap, x, y, row_h, width = CELL / 2, 0.0, 0.0, 0.0, 8 * CELL
     body = []
@@ -239,12 +280,16 @@ def main() -> None:
     ap.add_argument("game", type=Path, help="exported game (settings page) or grids.json")
     ap.add_argument("--out", type=Path, default=SRC / "output" / "grids-svg")
     a = ap.parse_args()
+    global CELL
+    CELL = float(json.loads(a.game.read_text(encoding="utf-8")).get("cell_mm") or CELL)
     days, lib = load(a.game), piece_library()
     a.out.mkdir(parents=True, exist_ok=True)
     used = []
     for d in days:
         grid, sol = grid_svgs(d, lib)
         (a.out / f"{code(d)}_grid.svg").write_text(grid, encoding="utf-8")
+        if d["cols"] * CELL <= A5_W - 2 * MARGIN - 20:
+            (a.out / f"{code(d)}_A5.svg").write_text(a5_svg(d, grid), encoding="utf-8")
         (a.out / f"{code(d)}_solution.svg").write_text(sol, encoding="utf-8")
         used += [p for p in d.get("pieces") or [x["piece"] for x in d["solution"]["pieces"]] if p not in used]
     (a.out / "pieces.svg").write_text(pieces_svg(sorted(used, key=lambda n: int(n[1:])), lib), encoding="utf-8")

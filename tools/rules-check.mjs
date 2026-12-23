@@ -15,12 +15,15 @@ const segs = (sol, color) => sol.placements.flatMap((p) => p.edges.filter((e) =>
 }));
 const key = ([r, c]) => `${r},${c}`;
 function holds(c, sol, cells) {
-  const a = c.symbol ? segs(sol, c.symbol) : [], b = c.symbol2 ? segs(sol, c.symbol2) : [];
+  const icons = (s) => sol.placements.flatMap((p) => p.symbols.filter((x) => x[1] === s).map(([k]) => ({ r: Math.floor(k / 16), c: k % 16 })));
+  const marks = (s) => (!s ? [] : ["red", "blue", "yellow", "green"].includes(s) ? segs(sol, s) : icons(s));
+  const a = marks(c.symbol), b = marks(c.symbol2);
+  const touch = () => a.some((x) => b.some((y) => Math.abs(x.r - y.r) + Math.abs(x.c - y.c) === 1));
   const glued = () => a.some((x) => b.some((y) => x.id === y.id && x.from !== y.from));
   const holes = new Set(sol.holes.map((k) => key([Math.floor(k / 16), k % 16])));
   const inCol = (s) => s.c === c.col.charCodeAt(0) - 65, inRow = (s) => s.r === c.row - 1;
   const pieces = (f) => sol.placements.filter((p) => p.cells.some(f)).length;
-  return { sides_meet: glued, sides_apart: () => !glued(),
+  return { adjacent: touch, not_adjacent: () => !touch(), sides_meet: glued, sides_apart: () => !glued(),
     side_border: () => a.some((x) => !cells.has(key(x.beyond))), side_not_border: () => a.every((x) => cells.has(key(x.beyond))),
     side_visible: () => a.some((x) => holes.has(key(x.beyond))), side_not_visible: () => !a.some((x) => holes.has(key(x.beyond))),
     col_has: () => a.some(inCol), col_not: () => !a.some(inCol), row_has: () => a.some(inRow), row_not: () => !a.some(inRow),

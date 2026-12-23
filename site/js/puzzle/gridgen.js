@@ -1,11 +1,13 @@
 // Daily grid generation (port of generator/gridgen.py): grid shape, solution, message + decoys,
 // uniqueness check, the day's rule, and clear errors when a rule blocks.
 import { PREFERENCE, candidates, check, textFr } from "./constraints.js";
-import { Grid, cellName, colOf, rc, rowOf } from "./polyomino.js";
+import { COLORS, Grid, cellName, colOf, rc, rowOf } from "./polyomino.js";
 import { Problem } from "./solver.js";
 import { radiusText } from "../radius.js";
 
-export const MAX_COLS = 9, MAX_ROWS = 12;      // fits A4 portrait with 20 mm squares
+export const MAX_COLS = 9, MAX_ROWS = 12;      // the most any board can take
+let maxRows = MAX_ROWS;                        // what fits on the owner's board
+export const setMaxRows = (n) => { maxRows = Math.min(MAX_ROWS, n || MAX_ROWS); };
 const COUNT_CAP = 20000;
 const RISE_TRIES = 6;   // extra tries for a day that comes out easier than the day before
 // J, minus, countdown, pin, the distance in 5 squares, km (one square): 10 visible squares
@@ -77,8 +79,8 @@ export function makeShape(area, style, rng, minRows = 3, minCols = 3, cols = nul
 function makeShape0(area, style, rng, minRows, minCols, cols) {
   if (style === "mixed") style = rng.choice(["rectangle", "holes", "holes", "irregular", "irregular"]);
   const dims = [];
-  if (cols) for (let h = minRows; h <= MAX_ROWS; h++) dims.push([h, cols]);
-  else for (let h = minRows; h <= MAX_ROWS; h++) for (let w = minCols; w <= MAX_COLS; w++) if (Math.max(h, w) <= 2 * Math.min(h, w)) dims.push([h, w]);
+  if (cols) for (let h = minRows; h <= maxRows; h++) dims.push([h, cols]);
+  else for (let h = minRows; h <= maxRows; h++) for (let w = minCols; w <= MAX_COLS; w++) if (Math.max(h, w) <= 2 * Math.min(h, w)) dims.push([h, w]);
   const slack = cols ? Math.max(4, cols - 1) : 4;  // a fixed width may need up to a row's worth of gaps
   if (style === "rectangle") {
     const opts = dims.filter(([h, w]) => h * w === area);
@@ -125,13 +127,15 @@ function countSolutions(grid, pieces, message, chars, cons, allowFlip, formatRul
 }
 
 // variety: a rule type already used on an earlier day counts as a little less nice
-const prefOf = (type, used) => PREFERENCE[type] + (used?.has(type) ? 1.5 : 0);
+// icons and coloured sides take turns: the kind of mark used more often so far counts as less nice
+const kindOf = (c) => (!c.symbol ? 0 : COLORS[c.symbol] ? 1 : -1);      // 1 = coloured side, -1 = icon
+const prefOf = (c, used) => PREFERENCE[c.type] + (used?.has(c.type) ? 1.5 : 0) + Math.max(0, kindOf(c) * (used?.lean || 0));
 
 function uniqueRules(sols, target, names, rng, allowed = null, used = null) {
   const scored = [];
   for (const c of candidates(target, names)) {
     if (allowed && !allowed.has(c.type)) continue;
-    if (sols.filter((s) => check(c, s)).length === 1) scored.push([prefOf(c.type, used), rng.random(), c]);
+    if (sols.filter((s) => check(c, s)).length === 1) scored.push([prefOf(c, used), rng.random(), c]);
   }
   scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return scored.map((t) => t[2]);
@@ -146,8 +150,8 @@ function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, mi
     if (g && g.area === area) grids.push(g);
   }
   if (!grids.length) return [() => cols
-    ? `No grid shape of ${area} squares fits ${cols} squares wide (at most ${MAX_ROWS} rows). Use fewer or smaller pieces, or a wider grid.`
-    : `No grid shape of ${area} squares fits (at most ${MAX_ROWS} x ${MAX_COLS}). Use fewer or smaller pieces.`, []];
+    ? `No grid shape of ${area} squares fits ${cols} squares wide (at most ${maxRows} rows). Use fewer or smaller pieces, or a wider grid.`
+    : `No grid shape of ${area} squares fits (at most ${maxRows} x ${MAX_COLS}). Use fewer or smaller pieces.`, []];
   const possible = (rules) => grids.some((g) => new Problem(g, pieces, H, allowFlip, rules).solve({ cap: 1, rng, nodeLimit: 60000 }).solutions.length);
   if (!possible([])) return [() => "Even without any rule, the pieces do not fit the grid shapes tried.", []];
   const rules = [...prev, ...imposed];
@@ -171,6 +175,7 @@ export function generateDay(o) {
           formatRule = true, attempts = 1500, pool = 6, minDifficulty = 0, minCounts, minDims = [3, 3],
           auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", cols = null, log = () => {} } = o;
   const used = new Set(prev.map((c) => c.type));
+  used.lean = prev.reduce((a, c) => a + kindOf(c), 0);
   const imposed = o.imposed == null ? [] : [].concat(o.imposed);
   const H = message.length;
   // blocked squares: no piece may cover them, so they stay visible (they carry no character)
@@ -235,7 +240,7 @@ export function generateDay(o) {
   }
   // nicest rule type first; then by the level asked: easier = easiest grid found,
   // normal = middle one (at least yesterday's difficulty when possible), harder = hardest
-  const pref = (d) => prefOf(d.constraint.type, used);
+  const pref = (d) => prefOf(d.constraint, used);
   const top = found.filter((d) => pref(d) === Math.min(...found.map(pref)));
   top.sort((a, b) => a.difficulty - b.difficulty);
   let best;

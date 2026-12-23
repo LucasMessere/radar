@@ -3,10 +3,11 @@
 // Out: {log: "..."} messages, then {done: [day json...]} or {error: "..."}
 import { Rng } from "./rng.js";
 import { parsePiece } from "./polyomino.js";
-import { DEFAULT_FORMAT, dayToJson, formatMessage, generateAll } from "./gridgen.js";
+import { DEFAULT_FORMAT, dayToJson, formatMessage, generateAll, setMaxRows } from "./gridgen.js";
 
 self.onmessage = (e) => {
-  const { lib, days, digits = 2, format = DEFAULT_FORMAT, seed = 2027, style = "mixed", allowed = null, cols = null } = e.data;
+  const { lib, days, digits = 2, format = DEFAULT_FORMAT, seed = 2027, style = "mixed", allowed = null, cols = null, rows = null } = e.data;
+  setMaxRows(rows);
   try {
     const pieces = Object.fromEntries(Object.entries(lib).map(([k, p]) => [k, parsePiece(k, p.shape, p.label, p.edges)]));
     const labels = Object.fromEntries(Object.entries(lib).map(([k, p]) => [k, p.label]));
