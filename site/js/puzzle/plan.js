@@ -76,7 +76,11 @@ export function distToPolyline(p, line) {
   return best;
 }
 
-export const DEFAULTS = { decoy_gap_m: 300, min_angle_deg: 20, max_snap_m: 25, walk_max_m: 20, match_km: 1.5 };
+// decoy_gap_m: null = follow the home circle's size (see decoyGap); a number forces that distance.
+export const DEFAULTS = { decoy_gap_m: null, min_angle_deg: 20, max_snap_m: 25, walk_max_m: 20, match_km: 1.5 };
+/** How far fake crossings must stay from the home circle: 15 % of its radius, between 50 and 300 m,
+ *  so a small circle is as easy to set up as a big one and fakes look equally far off it on screen. */
+export const decoyGap = (homeRadius) => Math.round(Math.max(50, Math.min(300, 0.15 * homeRadius)));
 export const radiusDigits = (radii) => (radii.some((r) => Math.round(r * 10) / 10 >= 100) ? 3 : 2);
 const round1 = (x) => Math.round(x * 10) / 10;
 
@@ -99,6 +103,7 @@ export function computePlan(cfg) {
   //    Every radius_m is exact and is what the map draws; radius_km is the short number in the grid.
   const raw = cfg.boxes.map((b) => dist(home, [b.lat, b.lon]));
   const R7 = cfg.home_radius_m || raw.reduce((a, b) => a + b, 0) / raw.length;
+  s.decoy_gap_m ??= decoyGap(R7);
   const snapped = {};
   cfg.boxes.forEach((b, i) => {
     const p = snapToCircle(home, [b.lat, b.lon], R7), shift = Math.abs(raw[i] - R7);

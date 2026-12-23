@@ -16,7 +16,7 @@ from . import geo
 from .radius import round_radius
 
 DEFAULTS = {
-    "decoy_gap_m": 300,       # decoys must be at least this far from the home circle
+    "decoy_gap_m": None,      # decoys' distance from the home circle; None = follow its size (decoy_gap)
     "min_angle_deg": 20,      # real crossings: circles must not be nearly tangent
     "max_snap_m": 25,         # warn if a box moves more than this onto the home circle
     "walk_max_m": 20,         # the walk must pass this close to each box
@@ -26,6 +26,11 @@ DEFAULTS = {
 
 class PlanError(Exception):
     pass
+
+
+def decoy_gap(home_radius: float) -> int:
+    """15 % of the home radius, between 50 and 300 m (same rule as site/js/puzzle/plan.js)."""
+    return math.floor(max(50, min(300, 0.15 * home_radius)) + 0.5)
 
 
 def read_gpx(path) -> list[tuple[float, float]]:
@@ -75,6 +80,8 @@ def compute(cfg: dict, base_dir: Path, walk_override=None) -> dict:
     #    and is what the map draws; radius_km is the short number written in the grid.
     raw = [geo.dist(home, (b["lat"], b["lon"])) for b in boxes.values()]
     R7 = sum(raw) / len(raw)
+    if s["decoy_gap_m"] is None:
+        s["decoy_gap_m"] = decoy_gap(R7)
     snapped = {}
     for (bid, b), r in zip(boxes.items(), raw):
         p = geo.snap_to_circle(home, (b["lat"], b["lon"]), R7)

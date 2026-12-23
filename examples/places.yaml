@@ -28,7 +28,7 @@ walk_gpx: walk.gpx          # path relative to this file
 
 settings:
   start_date: "2027-01-07"  # day 1; day k opens on start_date + (k-1) days (date_lock)
-  decoy_gap_m: 300          # decoy crossings must be this far from the home circle
+  # decoy_gap_m: 300        # fake crossings' distance from the home circle (default: 15 % of its radius, 50 to 300 m)
   blur_m: 300               # size of the blurred candidate patches before day 7
   zoom_cap: 13              # max map zoom before day 7
   final_message: "Bravo ! Les trois boites sont trouvees."

@@ -300,7 +300,7 @@ function renderCircles() {
   const box = [];
   if (p.errors.length) box.push(el("div", { class: "msgs msgs--bad" }, el("h3", {}, "To fix"), el("ul", {}, p.errors.map((e) => el("li", {}, e)))));
   if (p.warnings.length) box.push(el("div", { class: "msgs" }, el("h3", {}, "Worth a look"), el("ul", {}, p.warnings.map((e) => el("li", {}, e)))));
-  if (!p.errors.length) box.push(el("p", {}, `All good. ${decoys.length} fake crossings; the nearest is ${fmtM(nearest)} from the home circle.`));
+  if (!p.errors.length) box.push(el("p", {}, `All good. ${decoys.length} fake crossings; the nearest is ${fmtM(nearest)} from the home circle (needs ${p.settings.decoy_gap_m} m for a circle this size).`));
   msg.replaceChildren(...box);
 
   const head = el("tr", {}, el("th", {}, "Day"), el("th", {}, "Place"), el("th", {}, "Box"), el("th", {}, "Radius"));

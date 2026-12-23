@@ -1,3 +1,5 @@
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -57,6 +59,16 @@ def test_decoy_too_close_is_an_error():
     cfg["settings"]["decoy_gap_m"] = 100000
     p = plan.compute(cfg, EX)
     assert any("decoy" in e for e in p["errors"])
+
+
+def test_decoy_gap_follows_the_home_circle():
+    """Small home circles accept closer fakes; Python and the website agree."""
+    radii = [200, 857, 1300, 1999, 2000, 5000]
+    want = [50, 129, 195, 300, 300, 300]
+    assert [plan.decoy_gap(r) for r in radii] == want
+    js = f'import {{ decoyGap }} from "./site/js/puzzle/plan.js"; console.log(JSON.stringify({radii}.map(decoyGap)));'
+    out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=EX.parent, capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == want
 
 
 def test_digits():
