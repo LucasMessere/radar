@@ -76,6 +76,51 @@ export class Problem {
     });
   }
 
+  /** Every arrangement, piece by piece: always the piece with the fewest places left. What stays uncovered is visible.
+   *  Same result as solve(), much faster with many visible squares. rng = random order (to draw one arrangement). */
+  place({ cap = 2, nodeLimit = 0, rng = null } = {}) {
+    const { order, early, grid, kindNames, constraints } = this, STOP = {};
+    const res = { solutions: [], count: 0, truncated: false, nodes: 0, aborted: false };
+    const remaining = [...this.kindCount], chosen = [], start = kindNames.map(() => []);
+    for (const list of this.at) for (const pl of list) {
+      pl.lo = pl.mid = pl.hi = 0;                              // the squares it covers, 30 per number
+      for (const j of pl.idx) if (j < 30) pl.lo |= 1 << j; else if (j < 60) pl.mid |= 1 << (j - 30); else pl.hi |= 1 << (j - 60);
+      start[pl.kind].push(pl);
+    }
+    if (order.length > 90) throw new Error("grid too large for this solver");
+    if (rng) for (const list of start) rng.shuffle(list);
+    const fits = (pl) => early[pl.kind].every(([c, need]) => need.some((k) => remaining[k]) || check(c, new Solution(grid, chosen, [], kindNames)));
+    const rec = (free) => {
+      if (nodeLimit && ++res.nodes > nodeLimit) { res.aborted = true; throw STOP; }
+      let k = -1;
+      for (let i = 0; i < free.length; i++) if (remaining[i]) {
+        if (free[i].length < remaining[i]) return;
+        if (k < 0 || free[i].length < free[k].length) k = i;
+      }
+      if (k < 0) {
+        const covered = new Set(chosen.flatMap((pl) => pl.idx));
+        const sol = new Solution(grid, [...chosen], order.filter((_, i) => !covered.has(i)), kindNames);
+        if (!checkAll(constraints, sol)) return;
+        res.count++; res.solutions.push(sol);
+        if (res.count >= cap) { res.truncated = true; throw STOP; }
+        return;
+      }
+      const list = free[k];
+      for (let n = 0; n < list.length; n++) {
+        const pl = list[n];
+        remaining[k]--; chosen.push(pl);
+        if (remaining[k] || fits(pl)) {
+          const open = (q) => !(q.lo & pl.lo) && !(q.mid & pl.mid) && !(q.hi & pl.hi);
+          // two identical pieces: the second one only takes later places, so each arrangement counts once
+          rec(free.map((l, i) => (!remaining[i] ? [] : (i === k ? l.slice(n + 1) : l).filter(open))));
+        }
+        chosen.pop(); remaining[k]++;
+      }
+    };
+    try { rec(start); } catch (e) { if (e !== STOP) throw e; }
+    return res;
+  }
+
   /** Enumerate solutions (stop after cap). rng = random order (to draw a random solution). */
   solve({ cap = 2, nodeLimit = 0, rng = null } = {}) {
     const res = { solutions: [], count: 0, truncated: false, nodes: 0, aborted: false };

@@ -9,7 +9,7 @@ export const BASE = 3, RELIEF = 0.6; // change the filament at BASE to get the d
 const ICON_UP = 0.6;                // icons stand a little above the drawing
 const FLOOR = 1.2;                  // bottom of the slots
 const GAP = 0.2;                    // taken off every side of a piece, so neighbours slide
-const FIT = 0.12;                   // play around a strip in its slot
+const FIT = 0.15;                   // play around a strip in its slot, on every side (the owner's printer: 0.15 is right)
 const SIDE_W = 2.4, SIDE_INSET = 2, TAB_W = 4, TAB_D = 1.4;
 export const ICONS = {              // 8 x 8 pixels
   triangle: ["...##...", "...##...", "..####..", "..####..", ".######.", ".######.", "########", "########"],
@@ -129,15 +129,9 @@ export function pieceSolids(p, S) {
   }
   return cache.get(key);
 }
-const DESIGN = 3;          // change it when the shapes change: the page then says "print again"
+const DESIGN = 4;          // change it when the shapes change: the page then says "print again"
 export const signature = (p, S) => JSON.stringify([DESIGN, p.name, p.cells, p.icons, p.sides, S]);
 export const sideSolid = (S) => { const k = maker(S); return triangles(k.part(k.strip(0))); };
-/** Two squares with an icon and one side slot, plus the side: to try the printer. */
-export function fitTest(S) {
-  const p = { name: "P0", cells: [[0, 0], [0, 1]], icons: [[0, 0, "triangle"]], sides: [[0, 1, 2, "red"]] };
-  return [triangles(maker(S).piece("P0", p)), sideSolid(S)];
-}
-
 /** Lay parts side by side on the printer plate. */
 export function plate(list, width = 170, gap = 4) {
   let x = 0, y = 0, row = 0;

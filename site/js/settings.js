@@ -23,8 +23,8 @@ const PIECE_LIB = {
   // shape: X = plain square, ^ o v + * d m n z = square with an icon (never on the square of a coloured side)
   // edges: the coloured sides, as "square + side (n/e/s/w) : colour"
   P1: { label: "L", shape: "^X\nX.\nX.", edges: "B1e:red A2w:blue" },
-  P2: { label: "T", shape: "XoX\n.X.", edges: "C1e:red B2s:blue" },
-  P3: { label: "S", shape: ".XX\nXv.", edges: "C1n:blue A2s:yellow" },
+  P2: { label: "T", shape: "XXX\n.X.", edges: "C1e:red B2s:blue" },
+  P3: { label: "S", shape: ".XX\nXX.", edges: "C1n:blue A2s:yellow" },
   P4: { label: "P", shape: "XX\n+X\nX.", edges: "B2e:yellow A1n:red" },
   P5: { label: "J", shape: "X...\nX*XX", edges: "D2e:green A1n:yellow" },
   P6: { label: "U", shape: "X.X\nXmX", edges: "A2w:green C1e:blue" },
@@ -89,9 +89,9 @@ async function codeKey(c) {
 /** Settings saved before the coloured sides and the A5 board: drop the old puzzles, use the new sizes. */
 function noSymbols(s) {
   if (!s.board) { s.board = "a5"; s.grid_cols = 6; s.cell_mm = 16; }   // the grids now sit on an A5 board
-  // the dash icon is gone (it looked like the minus sign of the grid)
-  for (const id of Object.keys(s.rules || {})) s.rules[id] = s.rules[id].filter((c) => c.symbol !== "dash" && c.symbol2 !== "dash");
-  if (s.grids?.days?.some((d) => d.solution.pieces.some((p) => !p.edges) || !d.labels)) s.grids = null;
+  const GONE = ["dash", "circle", "heart"];                            // icons no piece carries any more
+  for (const id of Object.keys(s.rules || {})) s.rules[id] = s.rules[id].filter((c) => !GONE.includes(c.symbol) && !GONE.includes(c.symbol2));
+  if (s.grids?.days?.some((d) => d.solution.pieces.some((p) => !p.edges) || !d.labels || Object.values(d.labels).some((x) => GONE.includes(x)))) s.grids = null;
   return s;
 }
 async function load() {
@@ -422,7 +422,7 @@ function setPiece(k, name, on) {
 }
 
 /** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
-const configKey = (p) => JSON.stringify(["labels", state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, state.grid_cols,
+const configKey = (p) => JSON.stringify(["labels", state.pieces.j0.map((n) => PIECE_LIB[n]?.shape), state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, state.grid_cols,
                                           ALL_IDS.map((id) => [state.blocked[id] || 0, state.level[id] || "normal"])]);
 
 function pieceSvg(name) {
@@ -806,15 +806,20 @@ const newPieces = () => ALL_IDS.map((id, k) => ({ id, names: state.pieces[id].fi
 function printFiles() {
   const S = state.cell_mm, used = state.pieces.j0.map(solidPiece), out = [];
   const spare = (list) => [...new Set(list)].sort().flatMap((x) => [...list.filter((y) => y === x), x]);   // plus one spare of each kind
-  out.push({ name: "0_fit-test.stl", what: "Print this first: a small test with an icon, a slot and its coloured side", sig: `fit2 ${S}`, tris: () => P3.plate(P3.fitTest(S)) });
-  for (const { id, names } of newPieces()) if (names.length) {
-    out.push({ name: `${DAY_CODE(id)}_envelope.stl`, what: `Envelope ${DAY_CODE(id)}: ${names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ")}`, pieces: names,
-      sig: JSON.stringify(names.map((n) => P3.signature(solidPiece(n), S))), tris: () => P3.plate(names.map((n) => P3.pieceSolids(solidPiece(n), S).body)) });
-  }
+  const sig = (n) => P3.signature(solidPiece(n), S), body = (n) => P3.pieceSolids(solidPiece(n), S).body;
+  const list = (names) => names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ");
+  // first a real piece of the game, to try the printer, with its sides in the same filament just to test the fit
+  const [test, ...others] = state.pieces.j0, sides = solidPiece(test).sides.length;
+  out.push({ name: "1_test-piece.stl", what: `Print this first: the real piece ${list([test])}, with ${sides} loose sides to try in its slots. Do not glue these: the coloured ones come later`,
+    pieces: [test], sig: `test ${sig(test)}`, tris: () => P3.plate([body(test), ...Array(sides).fill(P3.sideSolid(S))]) });
+  // then the rest on one plate; if some were already downloaded, only the new ones
+  const todo = others.filter((n) => state.printed.pieces[n] !== sig(n)), names = todo.length ? todo : others;
+  if (names.length) out.push({ name: "2_other-pieces.stl", what: `When the test piece is right: the ${names.length === others.length ? `${names.length} other pieces` : `${names.length} new or changed`}, ${list(names)}`,
+    pieces: names, sig: JSON.stringify(names.map(sig)), tris: () => P3.plate(names.map(body)) });
   const colors = spare(used.flatMap((p) => p.sides.map((x) => x[3])));
   for (const c of new Set(colors)) {
     const n = colors.filter((x) => x === c).length;
-    out.push({ name: `sides-${c}.stl`, what: `${n} ${c} sides to glue in (one is a spare)`, sig: `sides ${n} ${S}`, tris: () => P3.plate(Array(n).fill(P3.sideSolid(S)), 90) });
+    out.push({ name: `3_sides-${c}.stl`, what: `${n} ${c} sides to glue in (one is a spare)`, sig: `sides ${n} ${P3.signature({ name: "side" }, S)}`, tris: () => P3.plate(Array(n).fill(P3.sideSolid(S)), 90) });
   }
   return out;
 }

@@ -9,14 +9,14 @@ const page = await browser.newPage({ viewport: { width: 900, height: 1000 }, acc
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && /three|webgl|manifold|3d/i.test(m.text()) && !/GPU stall|swiftshader/i.test(m.text())) errors.push(m.text()); });
-await page.goto(base + "settings.html");
+await page.goto(base + "settings.html", { waitUntil: "networkidle" });   // the lock works once the scripts are there
 await page.fill("#lock-code", process.env.SETTINGS_CODE); await page.click("text=Open");
 await page.waitForSelector("#app:not([hidden])");
 const open = async () => { await page.click("[data-tab=pieces]"); await page.waitForSelector("#print-list li", { timeout: 40000 }); await page.waitForTimeout(600); };
 const rows = () => page.$$eval("#print-list li", (l) => l.map((x) => `${x.querySelector("b").textContent}|${x.querySelector(".print__state").textContent}`));
 await open();
 const checks = {}, first = await rows();
-checks.sevenEnvelopes = first.filter((r) => /_envelope/.test(r)).length === 7 && first.every((r) => r.endsWith("|To print"));
+checks.testThenOthers = /^1_test-piece/.test(first[0]) && /^2_other-pieces/.test(first[1]) && first.length === 6 && first.every((r) => r.endsWith("|To print"));
 await page.locator("#view3d").screenshot({ path: `${out}/pieces-all.png` });
 await page.selectOption("#view-day", "j6"); await page.check("#view-apart"); await page.waitForTimeout(500);
 await page.locator("#view3d").screenshot({ path: `${out}/pieces-j6.png` });
@@ -31,12 +31,14 @@ const [z] = await Promise.all([page.waitForEvent("download"), page.click("#print
 await z.saveAs(`${out}/stl/all.zip`);
 checks.zipIsZip = readFileSync(`${out}/stl/all.zip`).subarray(0, 2).toString() === "PK";
 checks.allDownloaded = (await rows()).every((r) => r.endsWith("|Downloaded"));
-// one more piece on day 2: only what changed must be printed again
-await page.click("[data-tab=puzzles]"); await page.click("#day-j5 >> text=Add a piece"); await page.click("#day-j5 >> text=Add a piece");
+// two pieces swapped in on day 2 and later: only the new one must be printed again
+const what = () => page.$$eval("#print-list li", (l) => l[1].querySelector("span").textContent);
+await page.click("[data-tab=puzzles]");
+for (let i = 0; i < 6; i++) await page.click("#day-j5 >> text=Add a piece");   // P5 to P9 come earlier, P10 is new
 await open();
 const later = await rows();
-checks.followsStep3 = later.join() !== first.join();
-checks.movedPieceNotReprinted = !later.some((r) => /^J-4/.test(r)) && later.filter((r) => /_envelope/.test(r)).every((r) => /J-5|Downloaded/.test(r));
+checks.followsStep3 = later[1].endsWith("Changed: print again") && /P10/.test(await what());
+checks.printedNotAgain = !/P[2-9]\)/.test(await what()) && later[0].endsWith("|Downloaded");
 await page.screenshot({ path: `${out}/pieces-list.png`, fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(500);
 checks.phoneNoSideScroll = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);

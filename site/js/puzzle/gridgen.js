@@ -126,7 +126,7 @@ export function assignChars(grid, holes, message, rng, minCounts = MIN_COUNTS) {
 //  - rules of the day: 1 to 3 rules of different kinds, for that day only.
 // Labels + rules of the day leave exactly ONE way to place the pieces, whatever the visible squares read.
 
-const CAP = 4000;                      // arrangements listed at most before the rules of the day
+const CAP = 600;                       // more arrangements than this before the rules of the day: too hard, draw again
 const MAX_RULES = 3;
 const AIM = { easier: 15, normal: 45, harder: 150 };   // arrangements the rules of the day should rule out
 const FAMILY = { sides_meet: "glue", sides_apart: "glue", side_border: "side", side_not_border: "side", side_visible: "side", side_not_visible: "side",
@@ -174,23 +174,25 @@ export function generateDay(o) {
           level = "normal", cols = null, attempts = 1500, pool = 5 } = o;
   const H = message.length, area = pieces.reduce((a, p) => a + p.area, 0) + H + blocked, found = [];
   let reason = `no grid shape of ${area} squares fits (at most ${maxRows} rows)`;
+  // compact grids: a tall one now would leave no room for the pieces of the next days (grids never get shorter)
+  const tallest = cols ? Math.max(minDims[0], Math.ceil(area / cols) + 1) : Infinity;
   for (let n = 0; n < attempts && found.length < pool; n++) {
     const full = makeShape(area, style, rng, ...minDims, cols);
-    if (!full || full.area !== area) continue;
+    if (!full || full.area !== area || full.rows > tallest) continue;
     // blocked squares: no piece may cover them, so they stay visible (they carry no character)
     const blockedCells = blocked ? rng.shuffle([...full.cells]).slice(0, blocked).sort((a, b) => a - b) : [];
     const grid = blocked ? new Grid(full.cells.filter((k) => !blockedCells.includes(k))) : full;
-    const draw = new Problem(grid, pieces, H, false, [...labels, ...imposed]).solve({ cap: 1, rng, nodeLimit: 4000 });
-    if (!draw.solutions.length) { reason = imposed.length ? "your rules and the icon labels do not fit together" : "the icon labels do not fit the grids tried"; continue; }
-    const target = draw.solutions[0], more = newLabels(fresh, target, labels, rng);
+    const target = new Problem(grid, pieces, H, false, [...labels, ...imposed]).place({ cap: 1, rng, nodeLimit: 3000 }).solutions[0];
+    if (!target) { reason = imposed.length ? "your rules and the icon labels do not fit together" : "the icon labels do not fit the grids tried"; continue; }
+    const more = newLabels(fresh, target, labels, rng);
     if (!more) { reason = "no free row or column for the new icon"; continue; }
     const all = [...labels, ...more, ...imposed];
-    const open = new Problem(grid, pieces, H, false, all).solve({ cap: CAP, nodeLimit: 300_000 });
+    const open = new Problem(grid, pieces, H, false, all).place({ cap: CAP, nodeLimit: 300_000 });
     if (open.aborted || open.truncated) { reason = "too many arrangements"; continue; }
     const rules = rulesOfDay(open.solutions, target, imposed, used, rng);
     if (!rules) { reason = "three rules are not enough"; continue; }
     const inForce = [...labels, ...more, ...rules];
-    const fin = new Problem(grid, pieces, H, false, inForce).solve({ cap: 2 });
+    const fin = new Problem(grid, pieces, H, false, inForce).place({ cap: 2 });
     if (fin.count !== 1) throw new Error("internal error: the rules did not leave exactly one arrangement");
     const chars = assignChars(grid, target.holes, message, rng, minCounts);
     for (const k of blockedCells) chars.set(k, "■");
