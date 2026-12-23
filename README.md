@@ -112,7 +112,7 @@ Leaflet, geographiclib.
 
 ## Coloured sides
 
-Each piece has 1 or 2 coloured sides (red, blue, yellow, green), listed in `PIECE_LIB` in `site/js/settings.js`.
+Each piece has 1 or 2 coloured sides (red, yellow, green: the owner has no blue filament), listed in `PIECE_LIB` in `site/js/settings.js`.
 Some also carry an icon. The Python `grids` command still uses icons only.
 Each new piece with an icon (7 of the 9) brings an icon label: its icon replaces the name of one row or column on the board, all week.
 Each day also has 1 to 3 rules for that day only. Together they leave exactly one arrangement, whatever the

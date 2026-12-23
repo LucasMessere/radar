@@ -22,17 +22,17 @@ const BOX_IDS = ["A", "B", "C"];
 const PIECE_LIB = {
   // shape: X = plain square, ^ o v + * d m n z = square with an icon (never on the square of a coloured side)
   // edges: the coloured sides, as "square + side (n/e/s/w) : colour"
-  P1: { label: "L", shape: "^X\nX.\nX.", edges: "B1e:red A2w:blue" },
-  P2: { label: "T", shape: "XXX\n.X.", edges: "C1e:red B2s:blue" },
-  P3: { label: "S", shape: ".XX\nXX.", edges: "C1n:blue A2s:yellow" },
+  P1: { label: "L", shape: "^X\nX.\nX.", edges: "B1e:red A2w:yellow" },
+  P2: { label: "T", shape: "XXX\n.X.", edges: "C1e:red B2s:green" },
+  P3: { label: "S", shape: ".XX\nXX.", edges: "C1n:green A2s:yellow" },
   P4: { label: "P", shape: "XX\n+X\nX.", edges: "B2e:yellow A1n:red" },
   P5: { label: "J", shape: "X...\nX*XX", edges: "D2e:green A1n:yellow" },
-  P6: { label: "U", shape: "X.X\nXmX", edges: "A2w:green C1e:blue" },
+  P6: { label: "U", shape: "X.X\nXmX", edges: "A2w:green C1e:red" },
   P7: { label: "Y", shape: ".X..\nXnXX", edges: "B1n:red D2s:yellow" },
   P8: { label: "I", shape: "XzX", edges: "A1w:green" },
-  P9: { label: "V", shape: "X..\nX..\ndXX", edges: "C3e:blue A1w:green" },
+  P9: { label: "V", shape: "X..\nX..\ndXX", edges: "C3e:yellow A1w:green" },
   P10: { label: "Z", shape: "XX.\n.X.\n.XX", edges: "A1w:yellow C3s:red" },
-  P11: { label: "O", shape: "XX\nXX", edges: "A1n:green B2e:blue" },
+  P11: { label: "O", shape: "XX\nXX", edges: "A1n:green B2e:red" },
   P12: { label: "W", shape: "X..\nXX.\n.XX", edges: "A1n:red C3e:green" },
 };
 const SCHEDULE = { j6: 3, j5: 4, j4: 5, j3: 6, j2: 7, j1: 8, j0: 9 };  // one new piece a day
@@ -89,9 +89,9 @@ async function codeKey(c) {
 /** Settings saved before the coloured sides and the A5 board: drop the old puzzles, use the new sizes. */
 function noSymbols(s) {
   if (!s.board) { s.board = "a5"; s.grid_cols = 6; s.cell_mm = 16; }   // the grids now sit on an A5 board
-  const GONE = ["dash", "circle", "heart"];                            // icons no piece carries any more
+  const GONE = ["dash", "circle", "heart", "blue"];                    // icons and colours no piece carries any more
   for (const id of Object.keys(s.rules || {})) s.rules[id] = s.rules[id].filter((c) => !GONE.includes(c.symbol) && !GONE.includes(c.symbol2));
-  if (s.grids?.days?.some((d) => d.solution.pieces.some((p) => !p.edges) || !d.labels || Object.values(d.labels).some((x) => GONE.includes(x)))) s.grids = null;
+  if (s.grids?.days?.some((d) => JSON.stringify(d.solution).includes('"blue"') || d.solution.pieces.some((p) => !p.edges) || !d.labels || Object.values(d.labels).some((x) => GONE.includes(x)))) s.grids = null;
   return s;
 }
 async function load() {
@@ -803,17 +803,19 @@ function solidPiece(name) {
 const newPieces = () => ALL_IDS.map((id, k) => ({ id, names: state.pieces[id].filter((n) => !k || !state.pieces[ALL_IDS[k - 1]].includes(n)) }));
 
 /** Every file to print: {name, what, qty, pieces, sig, tris()}. */
+/** The colour of a side does not change the piece itself: only its slots count. */
+const bodySig = (s) => s?.replace(/"(red|blue|yellow|green)"/g, '""');
 function printFiles() {
   const S = state.cell_mm, used = state.pieces.j0.map(solidPiece), out = [];
   const spare = (list) => [...new Set(list)].sort().flatMap((x) => [...list.filter((y) => y === x), x]);   // plus one spare of each kind
-  const sig = (n) => P3.signature(solidPiece(n), S), body = (n) => P3.pieceSolids(solidPiece(n), S).body;
+  const sig = (n) => bodySig(P3.signature(solidPiece(n), S)), body = (n) => P3.pieceSolids(solidPiece(n), S).body;
   const list = (names) => names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ");
   // first a real piece of the game, to try the printer; the coloured sides are always in files of their own
   const [test, ...others] = state.pieces.j0;
   out.push({ name: "1_test-piece.stl", what: `Print this first: the real piece ${list([test])}, alone. Try its slots with sides from the ${[...new Set(solidPiece(test).sides.map((x) => x[3]))].join(" or ")} file`,
     pieces: [test], sig: `alone ${sig(test)}`, tris: () => P3.plate([body(test)]) });
   // then the rest on one plate; if some were already downloaded, only the new ones
-  const todo = others.filter((n) => state.printed.pieces[n] !== sig(n)), names = todo.length ? todo : others;
+  const todo = others.filter((n) => bodySig(state.printed.pieces[n]) !== sig(n)), names = todo.length ? todo : others;
   if (names.length) out.push({ name: "2_other-pieces.stl", what: `When the test piece is right: the ${names.length === others.length ? `${names.length} other pieces` : `${names.length} new or changed`}, ${list(names)}`,
     pieces: names, sig: JSON.stringify(names.map(sig)), tris: () => P3.plate(names.map(body)) });
   const colors = spare(used.flatMap((p) => p.sides.map((x) => x[3])));
@@ -827,7 +829,7 @@ function printFiles() {
 /** What is already downloaded, and what changed since. */
 function printState(f) {
   if (state.printed.files[f.name] === f.sig) return ["ok", "Downloaded"];
-  if (f.pieces?.every((n) => state.printed.pieces[n] === P3.signature(solidPiece(n), state.cell_mm))) return ["ok", "Same pieces as before: nothing to print again"];
+  if (f.pieces?.every((n) => bodySig(state.printed.pieces[n]) === bodySig(P3.signature(solidPiece(n), state.cell_mm)))) return ["ok", "Same pieces as before: nothing to print again"];
   return ["new", state.printed.files[f.name] ? "Changed: print again" : "To print"];
 }
 function markPrinted(files) {

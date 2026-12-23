@@ -9,14 +9,14 @@ const page = await browser.newPage({ viewport: { width: 900, height: 1000 }, acc
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && /three|webgl|manifold|3d/i.test(m.text()) && !/GPU stall|swiftshader/i.test(m.text())) errors.push(m.text()); });
-await page.goto(base + "settings.html", { waitUntil: "networkidle" });   // the lock works once the scripts are there
+await page.goto(base + "settings.html", { waitUntil: "networkidle" });
 await page.fill("#lock-code", process.env.SETTINGS_CODE); await page.click("text=Open");
 await page.waitForSelector("#app:not([hidden])");
 const open = async () => { await page.click("[data-tab=pieces]"); await page.waitForSelector("#print-list li", { timeout: 40000 }); await page.waitForTimeout(600); };
 const rows = () => page.$$eval("#print-list li", (l) => l.map((x) => `${x.querySelector("b").textContent}|${x.querySelector(".print__state").textContent}`));
 await open();
 const checks = {}, first = await rows();
-checks.testThenOthers = /^1_test-piece/.test(first[0]) && /^2_other-pieces/.test(first[1]) && first.length === 6 && first.every((r) => r.endsWith("|To print"));
+checks.testThenOthers = /^1_test-piece/.test(first[0]) && /^2_other-pieces/.test(first[1]) && first.length === 5 && !/blue/.test(first.join()) && first.every((r) => r.endsWith("|To print"));
 await page.locator("#view3d").screenshot({ path: `${out}/pieces-all.png` });
 await page.selectOption("#view-day", "j6"); await page.check("#view-apart"); await page.waitForTimeout(500);
 await page.locator("#view3d").screenshot({ path: `${out}/pieces-j6.png` });
