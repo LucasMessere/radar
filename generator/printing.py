@@ -28,7 +28,7 @@ INK = HexColor("#14161f")
 SIGNAL = HexColor("#d7263d")
 PAPER = HexColor("#f3ecdc")
 SIDE_COLORS = {"red": "#d7263d", "blue": "#1b66d2", "yellow": "#e0a100", "green": "#1f9d55"}
-GLYPH_TO_SYMBOL = {"▲": "triangle", "●": "circle", "—": "dash", "✚": "cross", "★": "star"}
+GLYPH_TO_SYMBOL = {"▲": "triangle", "●": "circle", "—": "dash", "✚": "cross", "★": "star", "♥": "heart", "◆": "diamond"}
 
 
 # ---------------- symbols (vector, so no font needs those glyphs) ----------------
@@ -48,6 +48,12 @@ def symbol_path(sym: str, cx: float, cy: float, size: float):
         return [[(cx - t, cy - h), (cx + t, cy - h), (cx + t, cy - t), (cx + h, cy - t), (cx + h, cy + t),
                  (cx + t, cy + t), (cx + t, cy + h), (cx - t, cy + h), (cx - t, cy + t), (cx - h, cy + t),
                  (cx - h, cy - t), (cx - t, cy - t)]]
+    if sym == "diamond":
+        return [[(cx, cy - h), (cx + h, cy), (cx, cy + h), (cx - h, cy)]]
+    if sym == "heart":
+        pts = [(16 * math.sin(a) ** 3 / 17, (13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a) + 2.5) / 17)
+               for a in (k * math.pi / 24 for k in range(48))]
+        return [[(cx + h * px, cy + h * py) for px, py in pts]]
     if sym == "star":
         pts = []
         for k in range(10):
@@ -74,6 +80,8 @@ def draw_rich(c, x, y, text, size, color=INK):
     x0 = x
     c.setFillColor(color)
     for ch in text:
+        if ch == "\ufe0e":
+            continue
         if ch in GLYPH_TO_SYMBOL:
             draw_symbol(c, GLYPH_TO_SYMBOL[ch], x + size * 0.38, y + size * 0.3, size * 0.62, color)
             x += size * 0.8

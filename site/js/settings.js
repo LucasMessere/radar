@@ -20,17 +20,17 @@ const DAY_IDS = ["j6", "j5", "j4", "j3", "j2", "j1"];
 const ALL_IDS = [...DAY_IDS, "j0"];
 const BOX_IDS = ["A", "B", "C"];
 const PIECE_LIB = {
-  // shape: X = plain square, ^ o - + * = square with an icon (never on the square of a coloured side)
+  // shape: X = plain square, ^ o v + * d = square with an icon (never on the square of a coloured side)
   // edges: the coloured sides, as "square + side (n/e/s/w) : colour"
   P1: { label: "L", shape: "^X\nX.\nX.", edges: "B1e:red A2w:blue" },
   P2: { label: "T", shape: "XoX\n.X.", edges: "C1e:red B2s:blue" },
-  P3: { label: "S", shape: ".XX\nX-.", edges: "C1n:blue A2s:yellow" },
+  P3: { label: "S", shape: ".XX\nXv.", edges: "C1n:blue A2s:yellow" },
   P4: { label: "P", shape: "XX\n+X\nX.", edges: "B2e:yellow A1n:red" },
   P5: { label: "J", shape: "X...\nX*XX", edges: "D2e:green A1n:yellow" },
   P6: { label: "U", shape: "X.X\nXXX", edges: "B2s:green C1e:blue" },
   P7: { label: "Y", shape: ".X..\nXXXX", edges: "B1n:red D2s:yellow" },
   P8: { label: "I", shape: "XXX", edges: "A1w:green" },
-  P9: { label: "V", shape: "X..\nX..\n-XX", edges: "C3e:blue A1w:green" },
+  P9: { label: "V", shape: "X..\nX..\ndXX", edges: "C3e:blue A1w:green" },
   P10: { label: "Z", shape: "XX.\n.+.\n.XX", edges: "A1w:yellow C3s:red" },
   P11: { label: "O", shape: "XX\n*X", edges: "A1n:green B2e:blue" },
   P12: { label: "W", shape: "X..\nX^.\n.XX", edges: "A1n:red C3e:green" },
@@ -69,7 +69,7 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    home_radius_km: null, rules: {}, rows_cols_only: true, grid_cols: 6, cell_mm: 16, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
+    home_radius_km: null, rules: {}, rows_cols_only: true, ease: "easy", grid_cols: 6, cell_mm: 16, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
     grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
@@ -89,6 +89,8 @@ async function codeKey(c) {
 /** Settings saved before the coloured sides and the A5 board: drop the old puzzles, use the new sizes. */
 function noSymbols(s) {
   if (!s.board) { s.board = "a5"; s.grid_cols = 6; s.cell_mm = 16; }   // the grids now sit on an A5 board
+  // the dash icon is gone (it looked like the minus sign of the grid)
+  for (const id of Object.keys(s.rules || {})) s.rules[id] = s.rules[id].filter((c) => c.symbol !== "dash" && c.symbol2 !== "dash");
   if (s.grids?.days?.some((d) => d.solution.pieces.some((p) => !p.edges))) s.grids = null;
   return s;
 }
@@ -420,8 +422,19 @@ function setPiece(k, name, on) {
   save(); renderPuzzles(k);
 }
 
+/** How hard the week is: which rules are chosen, and how many more easy rules come with them. */
+const EASE = { very: "Easiest: two rules a day, almost all “this icon is in this row or column”", easy: "Easier: mostly icons in rows and columns, sometimes glued sides",
+               hard: "Hard: one rule a day, often glued sides" };
+function easeFor(k) {
+  const lv = state.level[ALL_IDS[k]] || "normal";
+  if (state.ease === "hard") return { easy: lv === "easier", extra: 0 };
+  const tricky = lv === "harder" || (lv === "normal" && (state.ease === "very" ? k === 3 : k === 3 || k === 5));    // the days with a glued-sides kind of rule
+  const extra = state.ease === "very" ? Number(k > 0) : Number(k >= 2 && k % 2 === 0);
+  return { easy: !tricky, extra: extra + Number(lv === "easier") };
+}
+
 /** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
-const configKey = (p) => JSON.stringify(["icons", state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only, state.grid_cols,
+const configKey = (p) => JSON.stringify(["icons3", state.ease, state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, !!state.rows_cols_only, state.grid_cols,
                                           ALL_IDS.map((id) => [state.blocked[id] || 0, state.level[id] || "normal"])]);
 
 function pieceSvg(name) {
@@ -558,6 +571,7 @@ const A5 = [148, 210], CLIP = 30;                         // the board, and what
 const maxRows = () => Math.floor((A5[1] - CLIP - 10) / state.cell_mm);
 function renderPuzzles(focusK) {
   $("rows-cols").checked = !!state.rows_cols_only;
+  $("ease").replaceChildren(...Object.entries(EASE).map(([v, t]) => el("option", { value: v, selected: v === state.ease }, t)));
   $("grid-cols").replaceChildren(...[5, 6, 7, 8].map((n) => el("option", { value: n, selected: n === state.grid_cols }, `${n} squares`)));
   $("cell-mm").replaceChildren(...[14, 15, 16, 17, 18, 20].map((n) => el("option", { value: n, selected: n === state.cell_mm }, `${n} mm`)));
   const left = A5[0] - state.grid_cols * state.cell_mm - 10;    // 5 mm on the right, 5 mm between the rules and the grid
@@ -589,7 +603,7 @@ function generate(reroll) {
   if (!p || p.fatal || p.errors.length) { log.textContent = "Fix the circles first (step 2): every spot set and no problem listed."; return; }
   if (reroll) state.seed = Math.floor(Math.random() * 1e9);
   const days = p.days.map((d, k) => ({ id: d.id, n: 6 - k, radius_km: d.radius_km, pieces: state.pieces[d.id], rules: state.rules[d.id] || [],
-                                       blocked: state.blocked[d.id] || 0, level: state.level[d.id] || "normal" }));
+                                       blocked: state.blocked[d.id] || 0, level: state.level[d.id] || "normal", ...easeFor(k) }));
   log.textContent = "Generating 7 grids (10 to 60 seconds)…\n";
   $("gen-btn").disabled = $("reroll-btn").disabled = true;
   const w = new Worker(new URL("./puzzle/worker.js", import.meta.url), { type: "module" });
@@ -956,6 +970,7 @@ function start() {
     for (const d of state.days) if (d.box === gone) d.box = state.boxes[0].id;
     invalidate(); save(); renderPlaces(); drawPlacesMap(false);
   };
+  $("ease").onchange = (e) => { state.ease = e.target.value; save(); renderPuzzles(); };
   $("rows-cols").onchange = (e) => { state.rows_cols_only = e.target.checked; save(); renderPuzzles(); };
   $("gen-btn").onclick = () => generate(false);
   $("reroll-btn").onclick = () => generate(true);

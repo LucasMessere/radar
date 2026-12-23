@@ -59,11 +59,17 @@ export class Problem {
       for (const k of need) this.early[k].push([c, need]);
     }
     const stat = this.constraints.filter((c) => STATIC.has(c.type));
+    // a mark that exists only once must itself be in the row / column asked: the other places can be skipped at once
+    const total = {};
+    for (const p of pieces) for (const [, , s] of p.shape.symbols) total[s] = (total[s] || 0) + 1;
+    const only = this.constraints.filter((c) => (c.type === "col_has" || c.type === "row_has") && total[c.symbol] === 1);
+    const misplaced = (c, pl) => pl.symbols.some(([k, s]) => s === c.symbol &&
+      (c.type === "col_has" ? k % 16 !== c.col.toUpperCase().charCodeAt(0) - 65 : Math.floor(k / 16) !== c.row - 1));
     this.forbidden = new Set(stat.filter((c) => c.type === "cell_is").map((c) => parseCellName(c.cell)));
     this.at = this.order.map(() => []);
     kindShapes.forEach((shapes, k) => {
       for (const pl of placementsFor(grid, k, shapes)) {
-        if (stat.some((c) => staticViolation(c, pl))) continue;
+        if (stat.some((c) => staticViolation(c, pl)) || only.some((c) => misplaced(c, pl))) continue;
         pl.idx = pl.cells.map((cell) => this.index.get(cell));
         this.at[Math.min(...pl.idx)].push(pl);
       }

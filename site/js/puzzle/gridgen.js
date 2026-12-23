@@ -1,7 +1,7 @@
 // Daily grid generation (port of generator/gridgen.py): grid shape, solution, message + decoys,
 // uniqueness check, the day's rule, and clear errors when a rule blocks.
 import { PREFERENCE, candidates, check, textFr } from "./constraints.js";
-import { COLORS, Grid, cellName, colOf, rc, rowOf } from "./polyomino.js";
+import { COLORS, Grid, SYMBOL_GLYPHS, cellName, colOf, rc, rowOf } from "./polyomino.js";
 import { Problem } from "./solver.js";
 import { radiusText } from "../radius.js";
 
@@ -129,7 +129,20 @@ function countSolutions(grid, pieces, message, chars, cons, allowFlip, formatRul
 // variety: a rule type already used on an earlier day counts as a little less nice
 // icons and coloured sides take turns: the kind of mark used more often so far counts as less nice
 const kindOf = (c) => (!c.symbol ? 0 : COLORS[c.symbol] ? 1 : -1);      // 1 = coloured side, -1 = icon
-const prefOf = (c, used) => PREFERENCE[c.type] + (used?.has(c.type) ? 1.5 : 0) + Math.max(0, kindOf(c) * (used?.lean || 0));
+// "ease" of a day: easy = say where an icon is (row or column); mixed = the nice, trickier rules (glued sides...).
+// On easy days an icon already placed by an earlier rule counts as less nice, so every icon gets its turn.
+const EASY = { col_has: 0, row_has: 0, col_not: 2, row_not: 2, row_pieces: 1.5, col_pieces: 1.5, side_border: 1.5, adjacent: 1.5, same_row: 2, same_col: 2 };
+const isPlace = (c) => c.type === "col_has" || c.type === "row_has";
+const easyPref = (c, used) => (EASY[c.type] ?? 4) + (kindOf(c) === 1 ? 0.6 : 0) + (isPlace(c) ? 0.4 * (used?.placed?.[c.symbol] || 0) : used?.has(c.type) ? 1 : 0);
+/** One more easy rule that is true for the solution: the icon (or else the side) told about the least so far. */
+function helperRule(sol, names, rules, rng) {
+  const placed = {}, said = new Set(rules.map((c) => JSON.stringify([c.type, c.symbol])));
+  for (const c of rules) if (isPlace(c)) placed[c.symbol] = (placed[c.symbol] || 0) + 1;
+  const pool = candidates(sol, names).filter((c) => isPlace(c) && !said.has(JSON.stringify([c.type, c.symbol])))
+    .map((c) => [(placed[c.symbol] || 0) + (kindOf(c) === 1 ? 1.5 : 0), rng.random(), c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return pool[0]?.[2] || null;
+}
+const prefOf = (c, used) => used?.easy ? easyPref(c, used) : PREFERENCE[c.type] + (used?.has(c.type) ? 1.5 : 0) + Math.max(0, kindOf(c) * (used?.lean || 0));
 
 function uniqueRules(sols, target, names, rng, allowed = null, used = null) {
   const scored = [];
@@ -173,14 +186,16 @@ function diagnoseBlock(area, pieces, H, allowFlip, prev, imposed, style, rng, mi
 export function generateDay(o) {
   const { dayId, pieces, message, pattern, prev, rng, style = "mixed", allowFlip = false,
           formatRule = true, attempts = 1500, pool = 6, minDifficulty = 0, minCounts, minDims = [3, 3],
-          auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", cols = null, log = () => {} } = o;
+          auto = false, labels = {}, allowed = null, blocked = 0, level = "normal", cols = null, easy = false, extra = 0, log = () => {} } = o;
   const used = new Set(prev.map((c) => c.type));
   used.lean = prev.reduce((a, c) => a + kindOf(c), 0);
+  used.easy = easy; used.placed = {};
+  for (const c of prev) if (isPlace(c)) used.placed[c.symbol] = (used.placed[c.symbol] || 0) + 1;
   const imposed = o.imposed == null ? [] : [].concat(o.imposed);
   const H = message.length;
   // blocked squares: no piece may cover them, so they stay visible (they carry no character)
   const area = pieces.reduce((a, p) => a + p.area, 0) + H + blocked;
-  const wanted = level === "harder" ? pool + 4 : pool;
+  const wanted = easy ? 3 : level === "harder" ? pool + 4 : pool;      // easy days: many rules, so valid grids are rarer
   const names = pieces.map((p) => p.name);
   const base = [...prev, ...imposed];
   const name = (c) => textFr(c, labels);
@@ -213,6 +228,10 @@ export function generateDay(o) {
       const scored = uniqueRules(sols, target, names, rng, allowed, used);
       if (!scored.length) { lastReason = `${sols.length} solutions and no single new rule makes it unique`; continue; }
       rule = scored[0]; alts = scored.slice(1);
+    }
+    for (let i = 0; i < extra; i++) {
+      const more = helperRule(target, names, [...prev, rule, ...extras], rng);
+      if (more) extras = [...extras, more];
     }
     const rules = [...prev, rule, ...extras];
     const fin = countSolutions(grid, pieces, message, chars, rules, allowFlip, formatRule, pattern);
@@ -271,11 +290,11 @@ export function generateAll(days, rng, { style = "mixed", allowFlip = false, for
         const level = d.level || "normal";
         const one = (lv = level) => generateDay({ dayId: d.id, pieces: d.pieces, message: d.message, pattern: d.pattern, prev, rng,
           style: d.style || style, allowFlip, imposed: d.constraints || d.constraint || null, formatRule, minDifficulty: md,
-          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: lv, cols, log });
+          minDims: dims, auto, labels, minCounts, allowed, blocked: d.blocked || 0, level: lv, cols, easy: !!d.easy, extra: d.extra || 0, log });
         // difficulty must rise day after day: a day easier than yesterday is made again (a few tries),
         // keeping the first one that is harder, else the hardest found (the owner sees a warning)
         let r = one();
-        for (let t = 0; t < RISE_TRIES && level !== "easier" && out.length && r.difficulty <= md; t++) {
+        for (let t = 0; t < (d.easy ? 2 : RISE_TRIES) && level !== "easier" && out.length && r.difficulty <= md; t++) {
           log(`${d.id}: difficulty ${r.difficulty} is not above yesterday's ${md}, trying again`);
           const again = one("harder");
           if (again.difficulty > r.difficulty) r = again;

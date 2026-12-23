@@ -3,7 +3,7 @@
 //   (so a new game file always wins when online);
 // - map tiles: saved as she views them, served from the saved copy next time (fast, works offline);
 // - place search and anything else: untouched (always live).
-const SHELL = "radar-shell-v14";
+const SHELL = "radar-shell-v15";
 const TILES = "radar-tiles-v1";
 const MAX_TILES = 3000;
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/theme.css", "css/app.css", "vendor/leaflet.css",

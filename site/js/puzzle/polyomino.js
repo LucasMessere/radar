@@ -13,9 +13,9 @@ export function parseCellName(name) {
   return rc(Number(s.slice(1)) - 1, s.charCodeAt(0) - 65);
 }
 
-export const DEFAULT_SYMBOLS = { "^": "triangle", o: "circle", "-": "dash", "+": "cross", "*": "star" };
-export const SYMBOL_GLYPHS = { triangle: "▲", circle: "●", dash: "—", cross: "✚", star: "★" };
-export const SYMBOL_FR = { triangle: "le ▲", circle: "le ●", dash: "le —", cross: "le ✚", star: "l'★" };
+export const DEFAULT_SYMBOLS = { "^": "triangle", o: "circle", "-": "dash", "+": "cross", "*": "star", v: "heart", d: "diamond" };
+export const SYMBOL_GLYPHS = { triangle: "▲", circle: "●", dash: "—", cross: "✚", star: "★", heart: "♥\uFE0E", diamond: "◆" };
+export const SYMBOL_FR = { triangle: "le ▲", circle: "le ●", dash: "le —", cross: "le ✚", star: "l'★", heart: "le ♥\uFE0E", diamond: "le ◆" };
 
 // Coloured sides: a side is [row, col, direction, colour] on the outline of a piece (0 top, 1 right,
 // 2 bottom, 3 left). Its colour also counts as the "symbol" of its square, so the rules about rows,

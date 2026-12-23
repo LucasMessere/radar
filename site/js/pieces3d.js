@@ -6,6 +6,7 @@ import { DIRS } from "./puzzle/polyomino.js";
 
 const N = 12;                       // pixels per square
 export const BASE = 3, RELIEF = 0.6; // change the filament at BASE to get the drawing in another colour
+const ICON_UP = 0.6;                // icons stand a little above the drawing
 const FLOOR = 1.2;                  // bottom of the slots
 const GAP = 0.2;                    // taken off every side of a piece, so neighbours slide
 const FIT = 0.12;                   // play around an icon or a strip in its slot
@@ -13,7 +14,8 @@ const SIDE_W = 2.4, SIDE_INSET = 2, TAB_W = 4, TAB_D = 1.4;
 export const ICONS = {              // 8 x 8 pixels
   triangle: ["...##...", "...##...", "..####..", "..####..", ".######.", ".######.", "########", "########"],
   circle: ["..####..", ".######.", "########", "########", "########", "########", ".######.", "..####.."],
-  dash: ["........", "........", "........", "########", "########", "........", "........", "........"],
+  heart: [".##..##.", "########", "########", "########", ".######.", "..####..", "...##...", "........"],
+  diamond: ["...##...", "..####..", ".######.", "########", "########", ".######.", "..####..", "...##..."],
   cross: ["..####..", "..####..", "########", "########", "########", "########", "..####..", "..####.."],
   star: ["...##...", "...##...", "########", ".######.", "..####..", ".######.", "###..###", "##....##"],
 };
@@ -76,12 +78,13 @@ function maker(S) {
       const j = r * N + a, i = c * N + b, dist = Math.hypot(j - oj, i - oi);
       const open = DIRS.map(([x, y]) => !inP(r + x, c + y)), from = [a, N - 1 - b, N - 1 - a, b];   // distance to each side
       const frame = open.some((o, d) => o && from[d] === 0), margin = open.some((o, d) => o && from[d] === 1);
+      if (r === cr && c === cc && p.icons.length && !frame) continue;      // the icon's own square stays plain
       const joint = (!open[2] && a === N - 1 && b % 4 > 0 && b % 4 < 3) || (!open[1] && b === N - 1 && a % 4 > 0 && a % 4 < 3);
-      const ring = dist > 7 && Math.abs(((dist - 8.5 + 4.5) % 9) - 4.5) < 0.5;
+      const toRing = dist < 20 ? Math.abs(((dist - 8.5 + 4.5) % 9) - 4.5) : 9, ring = dist > 7 && toRing < 0.5;
       const blip = !p.icons.length && (dist < 2.2 || (dist > 3.6 && dist < 4.6));
       const behind = (((beam + 0.62 - Math.atan2(oj - j, i - oi)) % 6.2832) + 6.2832) % 6.2832;
-      const light = Math.max(0, 1 - behind / 1.7) * (1 - (0.45 * dist) / far);
-      if (frame || blip || (!margin && (ring || joint || (dist > 5.5 && light > BAYER[j % 4][i % 4] / 16 + 0.06)))) on.push(pixel(j, i));
+      const light = 0.62 * Math.max(0, 1 - behind / 1.4) * (1 - (0.35 * dist) / far);
+      if (frame || blip || (!margin && (ring || joint || (dist > 5.5 && toRing > 1.7 && light > BAYER[j % 4][i % 4] / 16 + 0.06)))) on.push(pixel(j, i));
     }
     let shape = join(on).intersect(body);
     if (keepOut) shape = shape.subtract(keepOut);
@@ -101,7 +104,7 @@ function maker(S) {
     }));
     return mesh.subtract(solid(at(join(dots), r, c), -1, 0.4));
   }
-  const part = (shape) => solid(shape, 0, BASE + RELIEF - FLOOR);
+  const part = (shape, up = 0) => solid(shape, 0, BASE + RELIEF - FLOOR + up);
   return { at, icon, strip, piece, part };
 }
 
@@ -117,15 +120,15 @@ const cache = new Map();   // the same piece at the same size is only computed o
 export function pieceSolids(p, S) {
   const key = signature(p, S);
   if (!cache.has(key)) {
-    const k = maker(S), lift = (shape) => triangles(k.part(shape).translate([0, 0, FLOOR]));
+    const k = maker(S), lift = (shape, up) => triangles(k.part(shape, up).translate([0, 0, FLOOR]));
     cache.set(key, { body: triangles(k.piece(p.name, p)), parts: [
-      ...p.icons.map(([r, c, kind]) => ({ color: "ink", tris: lift(k.at(k.icon(kind), r, c)) })),
+      ...p.icons.map(([r, c, kind]) => ({ color: "ink", tris: lift(k.at(k.icon(kind), r, c), ICON_UP) })),
       ...p.sides.map(([r, c, d, color]) => ({ color, tris: lift(k.at(k.strip(d), r, c)) }))] });
   }
   return cache.get(key);
 }
 export const signature = (p, S) => JSON.stringify([p.name, p.cells, p.icons, p.sides, S]);
-export const iconSolid = (kind, S) => { const k = maker(S); return triangles(k.part(k.icon(kind))); };
+export const iconSolid = (kind, S) => { const k = maker(S); return triangles(k.part(k.icon(kind), ICON_UP)); };
 export const sideSolid = (S) => { const k = maker(S); return triangles(k.part(k.strip(0))); };
 /** Two squares with one icon slot and one side slot, plus the two parts: to try the printer. */
 export function fitTest(S) {

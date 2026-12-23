@@ -37,8 +37,8 @@ TINTS = ["#d2eaf5", "#ffe29a", "#d3e5c5", "#facecd", "#ebe1f1", "#fbdac0", "#dcf
          "#e1f4d1", "#ffdfeb", "#e5f3ff", "#eedac7"]
 COLORS = {"red": "#d7263d", "blue": "#1b66d2", "yellow": "#e0a100", "green": "#1f9d55"}   # as in polyomino.js
 SIDE = 3.0                        # mm: width of a coloured side
-SYMBOLS = {"triangle": "▲", "circle": "●", "dash": "—", "cross": "✚", "star": "★"}
-SHAPE_SYMBOLS = {"^": "triangle", "o": "circle", "-": "dash", "+": "cross", "*": "star"}
+SYMBOLS = {"triangle": "▲", "circle": "●", "dash": "—", "cross": "✚", "star": "★", "heart": "♥", "diamond": "◆"}
+SHAPE_SYMBOLS = {"^": "triangle", "o": "circle", "-": "dash", "+": "cross", "*": "star", "v": "heart", "d": "diamond"}
 # map pin in a 1 x 1 square (same shape as site/js/puzzle/glyphs.js)
 PIN_PATH = "M.5 .87L.29 .52A.235 .235 0 1 1 .71 .52Z M.415 .395a.085 .085 0 1 0 .17 0a.085 .085 0 1 0 -.17 0Z"
 
@@ -186,7 +186,7 @@ def a5_svg(day: dict, grid: str) -> str:
     x0, y0 = A5_W - MARGIN - gw, CLIP + 7
     if y0 + gh > A5_H - 3:
         fail(f"{code(day)}: the grid ({gh:.0f} mm high) does not fit the A5 board. Choose smaller squares in step 3.")
-    room = x0 - 2 * MARGIN - 2
+    room = x0 - 2 * MARGIN - 4
     if room < 20:
         fail(f"{code(day)}: only {room:.0f} mm left for the rules. Choose fewer or smaller squares in step 3.")
     inner = re.sub(r"^.*?</title>|</svg>\s*$", "", grid, flags=re.S)

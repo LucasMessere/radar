@@ -14,7 +14,7 @@ self.onmessage = (e) => {
     const specs = days.map((d) => {
       const [message, pattern] = formatMessage(d.n, d.radius_km, digits, format);
       return { id: d.id, pieces: d.pieces.map((p) => pieces[p]), message, pattern, constraints: d.rules || [],
-               blocked: d.blocked || 0, level: d.level || "normal" };
+               blocked: d.blocked || 0, level: d.level || "normal", easy: d.easy, extra: d.extra };
     });
     const t = Date.now();
     const res = generateAll(specs, new Rng(seed), { style, labels, auto: true, allowed: allowed && new Set(allowed), cols,
