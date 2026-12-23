@@ -23,8 +23,3 @@ export function circlePoints(lat, lon, r, n = 256) {
 export function dist(a, b) {
   return G().Inverse(a[0], a[1], b[0], b[1]).s12;
 }
-
-export function fmtDist(m) {
-  if (m < 1000) return `${Math.round(m / 5) * 5} m`;
-  return `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace(".", ",")} km`;
-}

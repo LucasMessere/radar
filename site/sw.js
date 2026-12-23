@@ -1,9 +1,9 @@
-// Offline helper for the radar. Keeps the game page working with a weak signal (day 7 walk in the woods):
+// Offline helper for the radar. Keeps the game page working with a weak signal (day 7, near the boxes):
 // - the page, styles, scripts, fonts and game data: network first, saved copy when the network fails
 //   (so a new game file always wins when online);
 // - map tiles: saved as she views them, served from the saved copy next time (fast, works offline);
 // - place search and anything else: untouched (always live).
-const SHELL = "radar-shell-v11";
+const SHELL = "radar-shell-v12";
 const TILES = "radar-tiles-v1";
 const MAX_TILES = 3000;
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/theme.css", "css/app.css", "vendor/leaflet.css",

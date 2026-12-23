@@ -3,7 +3,7 @@
 // It checks: the page starts without errors, test modes are ignored (?test=1 shows no "Test" tag,
 // no answers in the menu), holding the "Radar" title does not open the settings page,
 // days are sealed until their date with the same hour clock as the phone and no date shown (tablet), the phone shows only the countdown with a greyed
-// "Utiliser une trace" button, and the settings page / test game are not in the folder.
+// "Entrer la clé" button, and the settings page / test game are not in the folder.
 import { chromium } from "playwright-core";
 
 const base = process.argv[2] || "http://127.0.0.1:8767/";
@@ -40,10 +40,10 @@ const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, dev
 phone.on("pageerror", (e) => errors.push("phone: " + e));
 await phone.goto(base + "?device=tablet");
 await phone.click("#boot-go", { timeout: 20000 });
-await phone.waitForSelector("text=Utiliser une trace");
+await phone.waitForSelector("text=Entrer la clé");
 await phone.waitForTimeout(1200);
 const phoneClock = await phone.textContent("#countdown").catch(() => null);
-const phoneLocked = await phone.isDisabled("text=Utiliser une trace");
+const phoneLocked = await phone.isDisabled("text=Entrer la clé");
 const phoneList = await phone.isVisible(".tx");
 if (shot) await phone.screenshot({ path: shot });
 await browser.close();

@@ -29,6 +29,7 @@ export function beep(kind) {
     case "lock": tone(660, 0, 0.06); tone(990, 0.07, 0.06); tone(1320, 0.14, 0.1); break; // decoded
     case "cross": tone(1760, 0, 0.05); tone(1760, 0.1, 0.05); tone(1760, 0.2, 0.05); break; // crossing
     case "bad": tone(140, 0, 0.18, "sawtooth", 0.06); tone(110, 0.2, 0.25, "sawtooth", 0.06); break;
+    case "blip": tone(1760, 0, 0.045); break;                              // close to a box
     case "tick": tone(2400, 0, 0.012, "square", 0.03); break;
     case "found": [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.08)); break;
     default: tone(880, 0, 0.05);

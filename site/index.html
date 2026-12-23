@@ -47,7 +47,7 @@
 </div>
 
 <div class="screen" id="route" hidden role="dialog" aria-modal="true" aria-labelledby="route-h">
-  <h1 id="route-h">Calcul de l'itinéraire optimal…</h1>
+  <h1 id="route-h">Calcul…</h1>
   <pre class="log" id="route-log" role="log" aria-live="polite"></pre>
   <div class="bar" aria-hidden="true"><i id="route-bar"></i></div>
   <span id="route-pct">0 %</span>
@@ -57,7 +57,7 @@
   <pre class="log" id="key-log"></pre>
   <h1 id="key-h">Clé de liaison</h1>
   <div class="key-out" id="key-out" role="img"></div>
-  <p id="key-help" hidden>Transfère cette clé sur le terminal mobile&nbsp;: «&nbsp;Utiliser une trace&nbsp;».</p>
+  <p id="key-help" hidden>Transfère cette clé sur le terminal mobile&nbsp;: «&nbsp;Entrer la clé&nbsp;».</p>
   <div class="row" id="key-actions" hidden>
     <button class="btn" id="key-copy">Copier la clé</button>
     <button class="btn btn--ghost" id="key-close">Fermer</button>
@@ -96,7 +96,8 @@
     <p>Outils de test (données inventées)</p>
     <div class="row" id="palettes"></div>
     <div class="answers" id="answers"></div>
-    <div class="row"><button class="btn btn--small btn--ghost" id="reset-btn">Tout effacer</button></div>
+    <div class="row"><button class="btn btn--small btn--ghost" id="sim-btn" hidden>Simuler ma position</button>
+      <button class="btn btn--small btn--ghost" id="reset-btn">Tout effacer</button></div>
   </section>
   <section>
     <form method="dialog"><button class="btn" id="menu-close">Fermer</button></form>

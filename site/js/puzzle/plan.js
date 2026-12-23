@@ -63,21 +63,8 @@ export function crossingAngle(p, c1, c2) {
   const d = Math.abs(a1 - a2) % 180;
   return Math.min(d, 180 - d);
 }
-export function distToPolyline(p, line) {
-  const k = Math.cos(rad(p[0])), m = 111320;
-  const pts = line.map((q) => [(q[1] - p[1]) * m * k, (q[0] - p[0]) * m]);
-  if (pts.length === 1) return Math.hypot(...pts[0]);
-  let best = Infinity;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy;
-    const t = L === 0 ? 0 : Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / L));
-    best = Math.min(best, Math.hypot(x1 + t * dx, y1 + t * dy));
-  }
-  return best;
-}
-
 // decoy_gap_m: null = follow the home circle's size (see decoyGap); a number forces that distance.
-export const DEFAULTS = { decoy_gap_m: null, min_angle_deg: 20, max_snap_m: 25, walk_max_m: 20, match_km: 1.5 };
+export const DEFAULTS = { decoy_gap_m: null, min_angle_deg: 20, max_snap_m: 25, match_km: 1.5 };
 /** How far fake crossings must stay from the home circle: 15 % of its radius, between 50 and 300 m,
  *  so a small circle is as easy to set up as a big one and fakes look equally far off it on screen. */
 export const decoyGap = (homeRadius) => Math.round(Math.max(50, Math.min(300, 0.15 * homeRadius)));
@@ -87,7 +74,7 @@ export const decoyMin = (homeRadius) => Math.round(Math.max(25, Math.min(80, 0.0
 export const radiusDigits = (radii) => (radii.some((r) => Math.round(r * 10) / 10 >= 100) ? 3 : 2);
 const round1 = (x) => Math.round(x * 10) / 10;
 
-/** cfg: {home:{lat,lon,name}, boxes:[{id,lat,lon,hint}], days:[{id,name,lat,lon,box,match_km}], settings, walk?}
+/** cfg: {home:{lat,lon,name}, boxes:[{id,lat,lon,hint}], days:[{id,name,lat,lon,box,match_km}], settings}
  *  Returns the plan (same shape as the Python plan.json) with errors and warnings. */
 export function computePlan(cfg) {
   const s = { ...DEFAULTS, ...(cfg.settings || {}) };
@@ -143,19 +130,10 @@ export function computePlan(cfg) {
   const near = crossings.filter((c) => !c.box && c.home_gap_m >= s.decoy_min_m && c.home_gap_m < s.decoy_gap_m).map((c) => Math.round(c.home_gap_m)).sort((a, b) => a - b);
   if (near.length) warnings.push(`${near.length} fake crossing${near.length > 1 ? "s are" : " is"} rather close to the home circle (${near.join(", ")} m; ${s.decoy_gap_m} m or more looks cleaner). You can keep your spots: on day 7 the site hides the fakes and marks the real boxes itself.`);
   for (const d of [...days, homeDay]) if (d.radius_km < 0.1) errors.push(`${d.id}: radius under 0.1 km`);
-  // walk: box order along it
-  const walk = cfg.walk && cfg.walk.length > 1 ? cfg.walk : null;
-  if (walk) {
-    const along = (b) => { let best = Infinity, idx = 0; walk.forEach((q, k) => { const dd = dist([b.lat, b.lon], q); if (dd < best) { best = dd; idx = k; } }); return idx; };
-    for (const b of Object.values(snapped)) {
-      b.walk_gap_m = round1(distToPolyline([b.lat, b.lon], walk));
-      if (b.walk_gap_m > s.walk_max_m) errors.push(`the walk passes ${Math.round(b.walk_gap_m)} m from box ${b.id} (max ${s.walk_max_m} m)`);
-    }
-    Object.keys(snapped).sort((x, y) => along(snapped[x]) - along(snapped[y])).forEach((bid, n) => { snapped[bid].order = n + 1; });
-  } else Object.keys(snapped).forEach((bid, n) => { snapped[bid].order = n + 1; });
+  Object.keys(snapped).forEach((bid, n) => { snapped[bid].order = n + 1; });
   return {
     days: [...days, homeDay], home: { lat: home[0], lon: home[1], radius_m: R7 },
-    boxes: Object.values(snapped).sort((a, b) => a.order - b.order), crossings, walk,
+    boxes: Object.values(snapped).sort((a, b) => a.order - b.order), crossings,
     digits: radiusDigits([...days, homeDay].map((d) => d.radius_km)), settings: s, errors, warnings,
   };
 }
@@ -171,7 +149,7 @@ export function autoPair(cfg, top = 3) {
     let c = code;
     for (const id of ids) { const b = c % nb; c = Math.floor(c / nb); assign[id] = boxIds[b]; count[b]++; }
     if (count.some((n) => n < 2)) continue;
-    const p = computePlan({ ...cfg, walk: null, days: cfg.days.map((d) => ({ ...d, box: assign[d.id] })) });
+    const p = computePlan({ ...cfg, days: cfg.days.map((d) => ({ ...d, box: assign[d.id] })) });
     if (p.fatal) continue;
     const gaps = p.crossings.filter((c) => !c.box).map((c) => c.home_gap_m), angles = p.crossings.filter((c) => c.box).map((c) => c.angle_deg);
     results.push({ gap: gaps.length ? Math.min(...gaps) : 1e9, angle: angles.length ? Math.min(...angles) : 0, assign });
@@ -267,104 +245,5 @@ export async function suggestSpots(cfg, { reach = 600, step = 50, margin = 15, o
     }),
     assign: Object.fromEntries(cfg.days.map((d, i) => [d.id, cfg.boxes[f.as[i]].id])),
     gap: f.gap, angle: f.angle, max_move: Math.max(...f.ks.map((k) => Math.abs(k - half))) * step,
-  }));
-}
-
-/** Points where the walk crosses the circle of radius R around home (each on the walk and on the circle). */
-export function walkCrossings(home, walk, R, minGap = 40) {
-  const k = Math.cos(rad(home[0])), m = 111320, out = [];
-  const pts = walk.map((q) => [(q[1] - home[1]) * m * k, (q[0] - home[0]) * m]);
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x, y] = pts[i], dx = pts[i + 1][0] - x, dy = pts[i + 1][1] - y;
-    const a = dx * dx + dy * dy, b = 2 * (x * dx + y * dy), c = x * x + y * y - R * R, disc = b * b - 4 * a * c;
-    if (!a || disc < 0) continue;
-    for (const s of [-1, 1]) {
-      const t = (-b + s * Math.sqrt(disc)) / (2 * a);
-      if (t < 0 || t > 1) continue;
-      const p = snapToCircle(home, [home[0] + (y + t * dy) / m, home[1] + (x + t * dx) / (m * k)], R);
-      if (out.every((q) => dist(p, q) >= minGap)) out.push(p);
-    }
-  }
-  return out;
-}
-
-/** Box spots that stay ON THE WALK: tries every size of home circle, every set of points where the walk crosses it
- *  and every pairing. Returns up to 3 different options, smallest move from the owner's spots first (ok: true);
- *  if none passes every check, the one with the fakes furthest away (ok: false); [] if the walk never fits. */
-export async function suggestOnWalk(cfg, { step = 10, minR = 300, margin = 5, onProgress = null } = {}) {
-  const s = { ...DEFAULTS, ...(cfg.settings || {}) };
-  const home = [cfg.home.lat, cfg.home.lon], nb = cfg.boxes.length, nd = cfg.days.length, walk = cfg.walk;
-  if (!walk || walk.length < 2 || nb < 1 || nb > 3 || nd < 2 * nb) return [];
-  const own = cfg.boxes.map((b) => (cfg.home_radius_m ? snapToCircle(home, [b.lat, b.lon], cfg.home_radius_m) : [b.lat, b.lon])), places = cfg.days.map((d) => [d.lat, d.lon]);
-  let ownApart = Infinity;
-  for (let a = 0; a < nb; a++) for (let b = a + 1; b < nb; b++) ownApart = Math.min(ownApart, dist(own[a], own[b]));
-  const maxR = Math.min(5000, Math.max(...walk.map((q) => dist(home, q))));
-  const assigns = [];
-  for (let code = 0; code < nb ** nd; code++) {
-    const as = [], count = new Array(nb).fill(0);
-    for (let c = code, i = 0; i < nd; i++, c = Math.floor(c / nb)) { as.push(c % nb); count[c % nb]++; }
-    if (count.every((x) => x >= 2)) assigns.push(as);
-  }
-  const sets = (m) => {   // which crossing point each box takes, in order: all the arrangements
-    let r = [[]];
-    for (let b = 0; b < nb; b++) r = r.flatMap((x) => Array.from({ length: m }, (_, i) => i).filter((i) => !x.includes(i)).map((i) => [...x, i]));
-    return r;
-  };
-  const found = [];
-  let closest = null;
-  const first = Math.ceil(minR / step) * step;
-  for (let R = first; R <= maxR; R += step) {
-    if ((R / step) % 4 === 0) { onProgress?.((R - first) / (maxR - first || 1)); await new Promise((r) => setTimeout(r)); }
-    const pts = walkCrossings(home, walk, R).slice(0, 14), m = pts.length;
-    if (m < nb) continue;
-    const need = (s.decoy_gap_m ?? decoyGap(R)) + margin, apart = Math.min(0.5 * R, ownApart * 0.8);
-    const rr = places.map((p) => pts.map((q) => dist(p, q)));
-    const gapOf = (p) => Math.abs(dist(home, p) - R);
-    const memo = new Map();
-    const pairInfo = (i, j, a, b) => {   // day i goes to point a, day j to point b
-      const key = ((i * nd + j) * m + a) * m + b;
-      let v = memo.get(key);
-      if (!v) {
-        let x = circleIntersections(places[i], rr[i][a], places[j], rr[j][b]);
-        if (a === b) x = x.filter((p) => dist(p, pts[a]) >= 1);
-        v = { gap: x.length ? Math.min(...x.map(gapOf)) : 1e9, angle: a === b ? crossingAngle(pts[a], places[i], places[j]) : 90 };
-        memo.set(key, v);
-      }
-      return v;
-    };
-    for (const set of sets(m)) {
-      if (set.some((x, a) => set.some((y, b) => b > a && dist(pts[x], pts[y]) < apart))) continue;
-      const moves = set.map((x, b) => dist(own[b], pts[x])), cost = Math.max(...moves) + 0.1 * moves.reduce((x, y) => x + y, 0);
-      let best = null;
-      for (const as of assigns) {
-        // below this gap the arrangement is of no use, neither as a solution nor as the closest one
-        const floor = Math.min(need, closest ? closest.ratio * need : 0);
-        let gap = 1e9, angle = 90, good = true;
-        for (let i = 0; i < nd && good; i++) for (let j = i + 1; j < nd; j++) {
-          const v = pairInfo(i, j, set[as[i]], set[as[j]]);
-          if (v.gap < gap) gap = v.gap;
-          if (v.angle < angle) angle = v.angle;
-          if (gap < floor || angle < s.min_angle_deg + 0.5) { good = false; break; }
-        }
-        if (good && (!best || gap > best.gap)) best = { R, cost, gap, angle, as, moves, pts: set.map((x) => pts[x]), ratio: gap / need, ok: gap >= need };
-      }
-      if (!best) continue;
-      if (best.ok) found.push(best);
-      if (!closest || best.ratio > closest.ratio) closest = best;
-    }
-  }
-  found.sort((x, y) => x.cost - y.cost);
-  const picked = [];
-  for (const f of found) {
-    if (picked.length === 3) break;
-    if (picked.every((p) => Math.max(...p.pts.map((q, b) => dist(q, f.pts[b]))) >= 100)) picked.push(f);
-  }
-  if (!picked.length && closest) picked.push(closest);
-  const NAMES = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
-  return picked.map((f) => ({
-    ok: f.ok, radius_m: f.R, gap: f.gap, angle: f.angle, need: s.decoy_gap_m ?? decoyGap(f.R),
-    boxes: cfg.boxes.map((b, i) => ({ id: b.id, lat: +f.pts[i][0].toFixed(6), lon: +f.pts[i][1].toFixed(6), move_m: Math.round(f.moves[i]),
-      dir: NAMES[(Math.round(azimuth(own[i], f.pts[i]) / 45) + 8) % 8] })),
-    assign: Object.fromEntries(cfg.days.map((d, i) => [d.id, cfg.boxes[f.as[i]].id])),
   }));
 }

@@ -1,7 +1,7 @@
 // The radar layer: a canvas over the map, at the screen's real resolution (sharp on iPad and
 // retina screens), drawing circles, place points with their day label, each day's own radar
 // sweep (centred on its place, clipped to its circle), blurred crossing patches, the boxes,
-// the walk and her GPS position. Fills are 1-bit dither patterns (1 dot = 1 CSS pixel) whose
+// the straight line to the box she picked and her GPS position. Fills are 1-bit dither patterns (1 dot = 1 CSS pixel) whose
 // density "breathes": that is the beep, visually.
 
 import { circlePoint, circlePoints } from "./geo.js";
@@ -18,12 +18,12 @@ export class Radar {
     this.ctx = canvas.getContext("2d");
     this.circles = []; // {id, lat, lon, r, home, label, born, pts}
     this.blobs = [];   // {id, lat, lon, r, born, fade (1 = visible), to: {lat, lon, t0}}
-    this.boxes = [];   // {order, lat, lon, done, born}
-    this.walk = null;  // {pts, t0, dur}
+    this.boxes = [];   // {order, lat, lon, done, born, sel, near}
+    this.line = null;  // [[lat, lon], [lat, lon]]: from her to the box she picked
     this.dots = [];    // day 7 on the tablet: the real box spots, pulsing red {lat, lon, born, sel}
     this.dim = null;   // time when every circle starts fading into the background (day 7 replay)
     this.me = null;    // {lat, lon, acc}
-    this.sweep = true; // per-circle sweeps on/off (off during the walk)
+    this.sweep = true; // per-circle sweeps on/off (off on the way to the boxes)
     this.last = 0;
     this.resize();
     addEventListener("resize", () => { this.resize(); if (this.col) this.setColors(this.col); });
@@ -71,7 +71,7 @@ export class Radar {
   start() {
     this.map.on("move zoom", () => { this.movedAt = performance.now(); });
     const loop = (t) => {
-      // slow: during the GPS walk, to save battery; full speed again while the map moves
+      // slow: while the GPS guides her, to save battery; full speed again while the map moves
       if (t - this.last > (this.moving() ? 30 : reduced ? 250 : this.slow ? 125 : 40)) { this.last = t; this.draw(t); }
       requestAnimationFrame(loop);
     };
@@ -172,18 +172,13 @@ export class Radar {
 
     // 2) circles
     for (const c of live) {
-      const g = ease((t - c.born) / 1800);
+      let g = ease((t - c.born) / 1800);
+      if (c.shrink) { const k = Math.min(1, (t - c.shrink.t0) / c.shrink.dur); g *= 1 - k * k; if (g < 0.004) continue; } // the end: closes in on the house
       ctx.globalAlpha = 1 - fadeK * (c.home ? 0.55 : 0.8);
       this.circlePath(c, g);
-      const walking = !!this.walk;
-      if (walking && !c.home) { // day circles fade into the background on the walk
-        ctx.lineWidth = u;
-        ctx.strokeStyle = this.pat.ink[6];
-      } else {
-        ctx.lineWidth = (c.home ? (walking ? 2 : 3) : 2) * u;
-        ctx.strokeStyle = c.home ? this.col.signal : this.col.ink;
-      }
-      ctx.setLineDash(c.home ? (walking ? [10 * u, 6 * u] : []) : [6 * u, 4 * u]);
+      ctx.lineWidth = (c.home ? 3 : 2) * u;
+      ctx.strokeStyle = c.home ? this.col.signal : this.col.ink;
+      ctx.setLineDash(c.home ? [] : [6 * u, 4 * u]);
       ctx.stroke();
       ctx.setLineDash([]);
       const age = t - c.born;
@@ -239,28 +234,14 @@ export class Radar {
       ctx.globalAlpha = 1;
     }
 
-    // 4) walk (drawn progressively)
-    if (this.walk && this.walk.pts.length > 1) {
-      const p = ease((t - this.walk.t0) / this.walk.dur);
-      const n = Math.max(2, Math.round(this.walk.pts.length * p));
-      ctx.beginPath();
-      this.walk.pts.slice(0, n).forEach(([la, lo], i) => {
-        const [x, y] = this.px(la, lo);
-        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-      });
-      ctx.lineJoin = "round"; ctx.lineCap = "round";
-      ctx.lineWidth = 9 * u;                 // paper casing so the route stands out from the roads
-      ctx.strokeStyle = this.col.paper;
-      ctx.stroke();
-      ctx.lineWidth = 5 * u;
-      ctx.strokeStyle = this.col.signal;
-      ctx.stroke();
-      ctx.lineWidth = 1.5 * u;               // light centre dashes: reads as a path
-      ctx.setLineDash([3 * u, 7 * u]);
-      ctx.strokeStyle = this.col.paper;
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.lineJoin = "miter"; ctx.lineCap = "butt";
+    // 4) straight line from her to the box she picked
+    if (this.line) {
+      const [a, b] = this.line.map((q) => this.px(...q));
+      ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b);
+      ctx.lineWidth = 5 * u; ctx.strokeStyle = this.col.paper; ctx.stroke();   // paper casing: stands out from the roads
+      ctx.lineWidth = 2 * u; ctx.strokeStyle = this.col.signal;
+      ctx.setLineDash([8 * u, 6 * u]); ctx.lineDashOffset = reduced ? 0 : -(t / 60) * u; ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
     }
 
     // 4b) day 7 on the tablet: the real box spots, pulsing red
@@ -318,7 +299,12 @@ export class Radar {
     for (const b of this.boxes) {
       if (t < b.born) continue;
       const [x, y] = this.px(b.lat, b.lon);
-      const s = 12 * u;
+      const s = (b.sel ? 15 : 12) * u;
+      if (b.sel && !b.done && !reduced) { // the box she picked pulses, faster when she is close
+        const ph = (t % (b.near ? 700 : 1600)) / (b.near ? 700 : 1600);
+        ctx.beginPath(); ctx.arc(x, y, (14 + 30 * ph) * u, 0, Math.PI * 2);
+        ctx.lineWidth = 3 * u; ctx.strokeStyle = this.pat.signal[Math.round(16 * (1 - ph))]; ctx.stroke();
+      }
       ctx.fillStyle = b.done ? this.col.ink : this.col.paper;
       ctx.fillRect(x - s, y - s, s * 2, s * 2);
       ctx.lineWidth = 2 * u;

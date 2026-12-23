@@ -53,7 +53,6 @@ export async function buildGame(plan, extra = {}, { dateLock = true, test = fals
   blocks.push({ id: h.id, name: h.name, lat: h.lat, lon: h.lon, match_km: h.match_km, radius_m: h.radius_m, radius_km: h.radius_km,
     crossings: [], final: true, ...(await wordsBlock(extra.words?.[h.id])),
     boxes: plan.boxes.map((b) => ({ id: b.id, order: b.order, lat: +b.lat.toFixed(7), lon: +b.lon.toFixed(7), hint: b.hint || "", crossing: forBox[b.id] ?? null })),
-    walk: (plan.walk || []).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]),
     final_message: extra.final_message || "Bravo !" });
   const radii = days.map((d) => normRadius(d.radius_km));
   const pws = [...radii.slice(0, -1), radii.join("|")];

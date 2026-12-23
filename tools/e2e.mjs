@@ -106,10 +106,13 @@ await page.waitForSelector("#route:not([hidden])", { timeout: 20000 });
 await shot("intersections", 3000);
 await page.waitForSelector("#route", { state: "hidden", timeout: 30000 });
 await shot("replay", 3500);
-await page.waitForSelector("text=Relier les signaux", { timeout: 30000 });
+await page.waitForSelector("text=Générer la clé", { timeout: 30000 });
 await shot("signals", 1500);
 await page.locator(".signals button").first().click();
 await page.waitForSelector(".found-h");
+// the hint must stay locked on the tablet: it is only for the phone, at the box
+const hints = await page.evaluate(() => window.__game().boxes.map((b) => b.hint).filter(Boolean));
+const hintHiddenOnTablet = hints.length > 0 && await page.evaluate((h) => h.every((x) => !document.body.textContent.includes(x)), hints);
 await shot("clue", 1800);
 await page.click("text=‹ Signaux");
 await page.waitForTimeout(1600);
@@ -117,12 +120,7 @@ await page.locator(".sig-hit").nth(1).click();   // the red dot on the map works
 await page.waitForSelector("text=Signal suivant");
 const clue2 = await page.textContent(".coords");
 await page.click("text=‹ Signaux");
-await page.click("text=Relier les signaux");
-await page.waitForSelector("#route:not([hidden])", { timeout: 20000 });
-await page.waitForSelector("#route", { state: "hidden", timeout: 30000 });
-await page.waitForSelector("text=Suivre la trace", { timeout: 15000 });
-await shot("trace", 5500);
-await page.click("text=Suivre la trace");
+await page.click("text=Générer la clé");
 await page.waitForSelector("#key-actions:not([hidden])", { timeout: 30000 });
 await shot("key", 600);
 key = await page.getAttribute("#key-out", "data-key");
@@ -149,15 +147,15 @@ await Promise.all([p2.waitForEvent("load"), p2.click("#resume-go")]);
 await p2.waitForTimeout(1500);
 const moved = await p2.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY);
 const same = JSON.stringify(moved.found) === JSON.stringify(tablet.found);
-Object.assign(result, { clue2, keyAsExpected: key === expectedKey, tabletStage: tablet.d7, resumeCode,
+Object.assign(result, { clue2, hintHiddenOnTablet, keyAsExpected: key === expectedKey, tabletStage: tablet.d7, resumeCode,
   typoRejected: /invalide/i.test(badMsg), resumeCodeWorks: same });
 }
 
 if (PART !== "tablet") {
-// the phone: only the countdown and "Utiliser une trace"; the key opens the walk, which starts at home
+// the phone: only the countdown and "Entrer la clé"; the key shows the home circle and the boxes, picked in any order
 const home = plan.home || plan.days[plan.days.length - 1];
 const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
-  geolocation: { latitude: home.lat + 0.01, longitude: home.lon }, permissions: ["geolocation"] });
+  geolocation: { latitude: home.lat, longitude: home.lon, accuracy: 6 }, permissions: ["geolocation"] });   // the compass is refused at first
 const p3 = await ctx3.newPage();
 p3.on("pageerror", (e) => errors.push("phone: " + e));
 p3.on("console", (m) => { if (m.type() === "error") errors.push("phone: " + m.text()); });
@@ -165,61 +163,118 @@ const pshot = async (name, wait = 600) => {
   await p3.waitForTimeout(wait); n++;
   await p3.screenshot({ path: `${out}/${String(n).padStart(2, "0")}-${name}.png` });
 };
+const go = (lat, lon) => ctx3.setGeolocation({ latitude: lat, longitude: lon, accuracy: 6 });
+const left = () => p3.evaluate(() => { const t = document.getElementById("next-dist")?.textContent || ""; const v = parseFloat(t.replace(",", ".")); return /km/.test(t) ? v * 1000 : v; });
+const until = (f, arg) => p3.waitForFunction(f, arg, { timeout: 15000 });
 await p3.goto(base + QS + "&device=phone");
 await p3.click("#boot-go", { timeout: 15000 });
-await p3.waitForSelector("text=Utiliser une trace");
+await p3.waitForSelector("text=Entrer la clé");
 const phoneResumeHidden = await p3.evaluate(() => { document.getElementById("menu-btn").click();
   const h = document.getElementById("resume-sec").hidden; document.getElementById("menu").close(); return h; });
 await pshot("phone-start", 1200);
-await p3.click("text=Utiliser une trace");
+await p3.click("text=Entrer la clé");
 await p3.fill("#trace-in", key.slice(0, 3) + (key[3] === "A" ? "B" : "A") + key.slice(4));
 await p3.click("text=Charger");
 await p3.waitForSelector("text=CLÉ INVALIDE");
 await pshot("phone-bad-key", 400);
 await p3.fill("#trace-in", key.toLowerCase());
 await p3.click("text=Charger");
-await p3.waitForSelector("text=Destination 0", { timeout: 30000 });
-await pshot("phone-walk-home", 3000);
-await p3.click("text=Activer le GPS");
-await p3.waitForTimeout(1500);
-await ctx3.setGeolocation({ latitude: home.lat, longitude: home.lon });   // she reaches the house
-await p3.waitForSelector("text=Destination 1", { timeout: 15000 });
-await pshot("phone-walk-box1", 2000);
-// her position must be visible: above the panel, not behind it
-const meVisible = await p3.evaluate(() => { const r = window.__radar; if (!r) return null; const p = r.map.latLngToContainerPoint([r.me.lat, r.me.lon]);
-  return p.y > 60 && p.y < document.getElementById("sheet").getBoundingClientRect().top; });
+await p3.waitForSelector("text=Choisis un signal", { timeout: 30000 });
+await pshot("phone-choose", 3500);
+const boxes = [...plan.boxes].sort((x, y) => x.order - y.order);
+const allHints = await p3.evaluate(() => window.__game().boxes.map((b) => b.hint).filter(Boolean));
+const noHintShown = () => p3.evaluate((h) => h.every((x) => !document.getElementById("sheet").textContent.includes(x)), allHints);
+const R = home.radius_m, chip = (k) => p3.locator(".chips button").nth(k);
+// at the house, box 2 first: the distance is the radius of the home circle
+await chip(1).click();
+await until(() => /\d/.test(document.getElementById("next-dist")?.textContent || ""));
+const startLeft = await left();
+const startsAtRadius = Math.abs(startLeft - R) < Math.max(10, R * 0.01);
+await pshot("phone-arrow", 2200);
+// the arrow really points at the box: with a compass, turning the phone turns the arrow
+const angle = () => p3.evaluate(() => { const m = /rotate\((-?[\d.]+)deg/.exec(document.getElementById("compass-arrow").style.transform); return ((parseFloat(m[1]) % 360) + 360) % 360; });
+const turn = (alpha) => p3.evaluate((a) => dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), { absolute: true, alpha: a })), alpha);
+const rad = Math.PI / 180, brg = (() => { const [a, b] = [home, boxes[1]], y = Math.sin((b.lon - a.lon) * rad) * Math.cos(b.lat * rad),
+  x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lon - a.lon) * rad); return (Math.atan2(y, x) / rad + 360) % 360; })();
+const off = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+const north = await angle();
+const compassOffered = await p3.waitForSelector("#compass-on", { timeout: 5000 }).then(() => true, () => false);
+await ctx3.grantPermissions(["geolocation", "accelerometer", "gyroscope", "magnetometer"]);
+if (compassOffered) await p3.click("#compass-on");
+await p3.waitForTimeout(300);
+await turn(270); await p3.waitForTimeout(150);        // phone pointing east (alpha counts the other way round)
+const east = await angle();
+const arrowRight = off(north, brg) < 2 && off(east, brg - 90) < 2;
+if (!arrowRight) console.error("arrow:", { north, east, brg });
+// halfway: the distance halves, and both she and the box stay visible above the panel
+const half = [(home.lat + boxes[1].lat) / 2, (home.lon + boxes[1].lon) / 2];
+await go(...half);
+await until((m) => { const t = document.getElementById("next-dist")?.textContent || ""; const v = parseFloat(t.replace(",", ".")) * (/km/.test(t) ? 1000 : 1); return v < m; }, R * 0.6);
+await p3.waitForTimeout(1800);
+const meVisible = await p3.evaluate(() => { const r = window.__radar, top = document.getElementById("sheet").getBoundingClientRect().top;
+  const ok = (q) => { const p = r.map.latLngToContainerPoint(q); return p.y > 50 && p.y < top && p.x > 0 && p.x < innerWidth; };
+  return ok([r.me.lat, r.me.lon]) && ok(r.line[1]); });
+const mapShare = await p3.evaluate(() => +(document.getElementById("sheet").getBoundingClientRect().top / innerHeight).toFixed(2));
 // she moves the map: the "back to my position" button comes, and works
 await p3.mouse.move(150, 250); await p3.mouse.down(); await p3.mouse.move(220, 330, { steps: 8 }); await p3.mouse.up();
 const recenterShown = await p3.isVisible("#recenter");
 await p3.click("#recenter");
 const recenterGone = !(await p3.isVisible("#recenter"));
-// a reload during the walk brings the GPS back by itself
+// she may change her mind on the way
+await chip(0).click(); await p3.waitForSelector("text=Signal 1"); await chip(1).click();
+// a reload on the way brings the GPS and the chosen box back by itself
 await p3.reload();
-await p3.waitForSelector("text=Couper le GPS", { timeout: 20000 });
-await p3.waitForSelector("#compass:not([hidden])", { timeout: 10000 });
-// far from the box: one tap asks to confirm and changes nothing
-await p3.click("#reached");
-const oneTap = await p3.evaluate(() => [document.getElementById("reached").textContent, document.querySelectorAll(".boxes .done").length]);
-await pshot("phone-confirm", 1600);
-await p3.click("#reached");
-// at the box: one tap is enough
-for (const b of [...plan.boxes].sort((x, y) => x.order - y.order).slice(1)) {
-  await ctx3.setGeolocation({ latitude: b.lat, longitude: b.lon });
-  await p3.waitForFunction(() => /à portée/.test(document.getElementById("compass-text")?.textContent || ""), null, { timeout: 15000 });
-  await p3.click("#reached");
+await p3.waitForSelector("#compass", { timeout: 20000 });
+await until(() => /\d/.test(document.getElementById("next-dist")?.textContent || ""));
+const hintHiddenOnTheWay = allHints.length > 0 && await noHintShown();
+// 30 m away: it blips, no button yet
+await go(boxes[1].lat + 30 / 111320, boxes[1].lon);
+await until(() => /tout proche/.test(document.getElementById("guide-text")?.textContent || ""));
+const blips = await p3.waitForSelector("#compass.blip", { timeout: 5000 }).then(() => true, () => false);
+const noButtonYet = !(await p3.isVisible("#arrived"));
+await pshot("phone-near", 1500);
+// at the box: the distance becomes a button, the button gives the hint
+await go(boxes[1].lat, boxes[1].lon);
+await p3.waitForSelector("#arrived", { timeout: 15000 });
+const distanceReplaced = !(await p3.isVisible("#next-dist")) && await noHintShown();
+await pshot("phone-arrived", 1200);
+await p3.click("#arrived");
+await p3.waitForTimeout(1100);
+const hintText = await p3.textContent("#hint-text");
+const hintRight = await p3.evaluate((t) => window.__game().boxes.find((b) => b.order === 2).hint === t, hintText);
+await pshot("phone-hint", 300);
+await p3.click("#found");
+await p3.waitForSelector("text=Choisis un signal");
+await pshot("phone-one-found", 1800);
+for (const k of [0, 2]) {
+  await chip(k).click();
+  await go(boxes[k].lat, boxes[k].lon);
+  await p3.click("#arrived", { timeout: 15000 });
+  await p3.click("#found");
 }
+// the circle closes in on the house, the last destination
+await p3.waitForTimeout(3300); await pshot("phone-closing", 0);
+await p3.waitForSelector("text=Dernier signal", { timeout: 15000 });
+await p3.waitForSelector("#compass", { timeout: 15000 });
+const circleGone = await p3.evaluate(() => window.__radar.circles.length === 0 && window.__radar.dots.length === 1);
+await pshot("phone-to-house", 2200);
+await p3.reload();                                     // still going home after a reload
+await p3.waitForSelector("#compass", { timeout: 20000 });
+const notOverYet = !(await p3.isVisible("#final"));
+await go(home.lat, home.lon);
+await p3.click("#arrived", { timeout: 15000 });
 // the end plays once: log, heart, typed message, then the button appears
 await p3.waitForSelector("#final-map", { state: "visible", timeout: 60000 });
 await pshot("final", 1800);
 await p3.reload();
-await p3.waitForSelector("#final:not([hidden]), .boxes", { timeout: 20000 });
+await p3.waitForSelector("#final:not([hidden])", { timeout: 20000 });
 const phone = await p3.evaluate((key) => JSON.parse(localStorage.getItem(key)), process.env.E2E_HER_COPY ? KEY : KEY.replace(".v1", ".phone.v1"));
-Object.assign(result, { phoneBoxes: phone.boxes, phoneHome: phone.home, meVisible, recenterShown, recenterGone, oneTap, phoneResumeHidden });
+Object.assign(result, { phoneBoxes: phone.boxes, phoneAtHome: phone.atHome, startsAtRadius, arrowRight, compassOffered, meVisible, mapShare, recenterShown, recenterGone,
+  hintHiddenOnTheWay, blips, noButtonYet, distanceReplaced, hintRight, circleGone, notOverYet, phoneResumeHidden });
 }
 console.log(JSON.stringify({ errors, key, ...result }));
 await browser.close();
 // fail loudly: an error on the page, or a check that is not true
 const bad = Object.entries(result).filter(([, v]) => v === false || v === null || v === undefined).map(([k]) => k);
-if (result.oneTap && result.oneTap[1] !== 0) bad.push("oneTap");
 if (result.phoneBoxes && result.phoneBoxes.length !== plan.boxes.length) bad.push("phoneBoxes");
 if (errors.length || bad.length) { console.error("FAILED:", bad.join(", "), errors.join(" | ")); process.exitCode = 1; }

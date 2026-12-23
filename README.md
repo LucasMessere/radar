@@ -34,8 +34,11 @@ cd site; ..\.venv\Scripts\python -m http.server 8765
 then open http://127.0.0.1:8765/?test=1 (the Menu shows the test answers).
 
 Tablet or phone: the site picks by screen size. The tablet (iPad or PC) plays the 7 days and, at the
-end, finds the 3 signals, the trace and gives a **key**. The phone only shows the countdown to the
-last piece and "Utiliser une trace": the key opens the walk there, starting at home. To try both on
+end, finds the 3 signals and gives a **key**. The phone only shows the countdown to the last piece and
+"Entrer la clé". The key shows the home circle and its 3 boxes: she picks one (any order), an arrow
+points at it with the straight-line distance, and at the box a button gives its hint. After the 3 boxes
+the circle closes on home, the last stop. No route and no GPX file. To move without walking: Menu >
+"Simuler ma position", then tap the map (test game and previews only). To try both on
 the PC, add `&device=tablet` or `&device=phone` to the address (each keeps its own progress). The
 settings page has the same two buttons: "Play it now (tablet)" and "Her phone".
 

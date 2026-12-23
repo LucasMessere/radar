@@ -55,7 +55,7 @@
     <p class="hint" id="home-radius-help">The circle centred on home that goes through every box (it is the last day's answer, written in 5 squares: under 10 km to the metre, e.g. 1.304). Leave empty to use the boxes' average distance. The map always uses the exact distances; only the number in the grid is rounded.</p>
 
     <h2>Box spots</h2>
-    <p class="hint">Each box sits on the home circle (red dashed line on the map); a spot a few metres off is moved onto it. Tap “Pick on map”, then tap the map. The hint can stay empty for now.</p>
+    <p class="hint">Each box sits on the home circle (red dashed line on the map); a spot a few metres off is moved onto it. Tap “Pick on map”, then tap the map. The hint (“sous le banc”) appears on her phone when she reaches the box.</p>
     <div class="map" id="map-places"></div>
     <div id="boxes-ed"></div>
     <div class="row">
@@ -92,16 +92,10 @@
       <div id="spots-list"></div>
     </div>
     <div class="map map--tall" id="map-circles"></div>
-    <div class="legend" aria-hidden="true"><span class="k k--day"></span> day circle <span class="k k--home"></span> home circle <span class="k k--box"></span> box <span class="k k--decoy"></span> fake crossing <span class="k k--walk"></span> walk</div>
+    <div class="legend" aria-hidden="true"><span class="k k--day"></span> day circle <span class="k k--home"></span> home circle <span class="k k--box"></span> box <span class="k k--decoy"></span> fake crossing</div>
     <table class="radii" id="radii"></table>
-    <h2>The walk</h2>
-    <p class="hint">Shown to her on day 7, with live GPS. Load the GPX file of your hike (it must pass by every box), or let the page compute one on footpaths.</p>
-    <div class="row">
-      <label class="btn" for="gpx-file">Load GPX file</label>
-      <input type="file" id="gpx-file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
-      <button class="btn btn--ghost" id="walk-btn">Compute the walk</button>
-    </div>
-    <p id="walk-msg" role="status"></p>
+    <h2>Day 7 on her phone</h2>
+    <p class="hint">No route: she picks a box, an arrow points at it and the straight-line distance goes down. The hint you wrote for the box appears only when she gets there. After the 3 boxes, the circle closes on home, the last stop. The boxes can be anywhere on the red circle.</p>
     <div class="next"><button class="btn" data-go="puzzles">Next: puzzles</button></div>
   </section>
 
@@ -138,7 +132,7 @@
       <button class="btn" id="preview-btn">Play it now (tablet)</button>
       <button class="btn btn--ghost" id="preview-phone-btn">Her phone</button>
     </div>
-    <p class="hint">Days 1 to 7 are played on the tablet view; at the end it gives a key. "Her phone" opens what her phone shows: type that key there to try the walk.</p>
+    <p class="hint">Days 1 to 7 are played on the tablet view; at the end it gives a key. "Her phone" opens what her phone shows: type that key there. On a PC, open its Menu and press “Simuler ma position”, then click the map to move.</p>
     <p id="preview-msg" role="status"></p>
 
     <h2>Real game</h2>

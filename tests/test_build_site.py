@@ -28,7 +28,7 @@ def test_python_roundtrip(built):
         blk = build_site.decrypt_block(day, pw, 1000)
         assert blk["id"] == d["id"]
     last = build_site.decrypt_block(data["days"][-1], pws[-1], 1000)
-    assert len(last["boxes"]) == 3 and last["walk"]
+    assert len(last["boxes"]) == 3 and "walk" not in last
 
 
 def test_nothing_readable(built):

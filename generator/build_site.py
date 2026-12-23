@@ -119,7 +119,6 @@ def game_data(plan: dict, rng: random.Random) -> tuple[dict, list]:
         "boxes": [{"id": b["id"], "order": b["order"], "lat": round(b["lat"], 7),
                    "lon": round(b["lon"], 7), "hint": b.get("hint", ""),
                    "crossing": crossing_ids_for_box.get(b["id"])} for b in plan["boxes"]],
-        "walk": [[round(p[0], 6), round(p[1], 6)] for p in (plan.get("walk") or [])],
         "final_message": s.get("final_message", "Bravo !"),
     })
     return blocks, passwords(plan)
