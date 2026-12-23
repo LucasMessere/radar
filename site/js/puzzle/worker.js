@@ -1,5 +1,5 @@
 // Generates the 7 grids in the background so the page stays responsive.
-// In: {lib: {P1: {label, shape}}, days: [{id, n, radius_km, pieces:[names]}], digits, format, seed, style, cols}
+// In: {lib: {P1: {label, shape, edges}}, days: [{id, n, radius_km, pieces:[names]}], digits, format, seed, style, cols}
 // Out: {log: "..."} messages, then {done: [day json...]} or {error: "..."}
 import { Rng } from "./rng.js";
 import { parsePiece } from "./polyomino.js";
@@ -8,7 +8,7 @@ import { DEFAULT_FORMAT, dayToJson, formatMessage, generateAll } from "./gridgen
 self.onmessage = (e) => {
   const { lib, days, digits = 2, format = DEFAULT_FORMAT, seed = 2027, style = "mixed", allowed = null, cols = null } = e.data;
   try {
-    const pieces = Object.fromEntries(Object.entries(lib).map(([k, p]) => [k, parsePiece(k, p.shape, p.label)]));
+    const pieces = Object.fromEntries(Object.entries(lib).map(([k, p]) => [k, parsePiece(k, p.shape, p.label, p.edges)]));
     const labels = Object.fromEntries(Object.entries(lib).map(([k, p]) => [k, p.label]));
     const specs = days.map((d) => {
       const [message, pattern] = formatMessage(d.n, d.radius_km, digits, format);

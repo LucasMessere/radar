@@ -12,6 +12,7 @@ import { beep, sound, unlockAudio } from "./audio.js";
 import { dist } from "./geo.js";
 import { matchesWords } from "./words.js";
 import { encodeTrace, decodeTrace } from "./trace.js";
+import { openLink, send, receive } from "./link.js";
 
 const $ = (id) => document.getElementById(id);
 // OWNER_TOOLS: test modes (?test=...) and the hidden door to the settings page.
@@ -31,6 +32,9 @@ const WIDE = matchMedia("(min-width: 768px)"); // PC / iPad: side panel instead 
 // ?device=phone or ?device=tablet forces it (owner tests only).
 const DEVICE = OWNER_TOOLS ? new URLSearchParams(location.search).get("device") : null;
 const PHONE = DEVICE ? DEVICE === "phone" : Math.min(screen.width, screen.height) < 700;
+
+// live link tablet -> phone: only on her own website (the test site has no server); ?link=1 for the owner's checks
+const LINK = OWNER_TOOLS ? new URLSearchParams(location.search).has("link") : true;
 
 let game, store, map, radar, tiles, detail, names;
 let blocks = [];
@@ -302,6 +306,7 @@ function renderDay(k) {
     const hit = results.find(matches) || (typed && await matchesWords(typed, blk.words_salt, blk.words));
     if (hit) {
       store.data.found[k] = true; store.save();
+      shareProgress();
       say(`Lieu confirmé : ${blk.name}.`);
       reveal(k, true);
       return;
@@ -610,7 +615,12 @@ function renderPhone() {
   // the next sealed envelope still to open; once the last one is open, only the button stays
   const k = game.date_lock ? game.days.findIndex((d) => Date.now() < openTime(d.date)) : -1;
   const d = game.days[k];
+  const solved = store.data.found.filter(Boolean).length;
   setSheet("Liaison mobile", [
+    solved ? el("ul", { class: "tx" }, game.days.map((_, i) => i).filter((i) => store.data.found[i] && blocks[i]).map((i) =>
+      el("li", {}, el("button", { onclick: () => focusDay(i) }, el("span", { class: "code" }, code(i)),
+        el("span", { class: "state state--done", "aria-hidden": "true" }), el("span", { class: "what" }, blocks[i].name),
+        el("span", { class: "km" }, `${store.data.radii[i].replace(".", ",")} km`))))) : null,
     k < 0 ? null : el("div", { class: "countdown" },
       el("p", {}, "Prochaine enveloppe scellée dans :"),
       el("div", { class: "countdown__clock", id: "countdown", "aria-hidden": "true" }, fmtHours(d.date))),
@@ -647,6 +657,56 @@ function renderKeyForm() {
     form,
   ]);
   input.focus();
+}
+
+// ---------------------------------------------------------------- live link
+// The tablet shares the days she has solved, never the last one: day 7 still needs the key.
+
+let shared = "", sharing = false;
+async function shareProgress() {
+  if (!LINK || PHONE || sharing) return;
+  const now = encodeTrace(store.data.radii.map((r, k) => (k < last() && store.data.found[k] ? r : null)));
+  if (now === shared || !store.data.found[0]) return;
+  sharing = true;
+  if (await send(now)) shared = now;
+  sharing = false;
+}
+
+let listening = false;
+async function hearProgress() {
+  if (!LINK || !PHONE || listening || store.data.route || document.hidden) return;
+  listening = true;
+  try {
+    const got = await receive();
+    const radii = got && decodeTrace(got, game.days.length, true);
+    if (!radii) return;
+    let fresh = -1;
+    for (let k = 0; k < last() && radii[k]; k++) {
+      if (store.data.found[k]) continue;
+      const known = radii.slice(0, k + 1);
+      const blk = await decryptDay(game.days[k], dayPassword(k, known, game.days.length), game.kdf);
+      if (!blk || store.data.route) break;    // not this game, or she has just typed the key
+      store.data.radii[k] = radii[k]; store.data.found[k] = true; blocks[k] = blk; store.save();
+      addDayToRadar(k, true);
+      fresh = k;
+    }
+    if (fresh < 0 || store.data.route) return;
+    beep("ping"); vibrate(60);
+    say(`${code(fresh)} reçue de la tablette : ${blocks[fresh].name}.`);
+    if (!$("trace-in")) renderPhone();        // never wipe a key she is typing
+    requestAnimationFrame(() => focusDay(fresh));
+  } finally { listening = false; }
+}
+
+function startLink() {
+  if (!LINK) return;
+  const run = PHONE ? hearProgress : shareProgress;
+  openLink(game).then(() => {
+    run();
+    setInterval(run, PHONE ? 15000 : 30000);  // the tablet only sends again when something is new or failed
+    addEventListener("online", run);
+    document.addEventListener("visibilitychange", run);
+  });
 }
 
 async function loadTrace(radii) {
@@ -1255,7 +1315,8 @@ async function main() {
     // an iPhone only gives its compass after a tap: the first one, anywhere, asks again
     addEventListener("click", () => { if (gpsWatch && heading == null) startCompass(); }, { once: true });
   }
-  if (store.data.route || PHONE) return;
+  startLink();
+  if (store.data.route) return;
   const doneK = store.data.found.lastIndexOf(true);
   if (store.data.d7 >= 1) requestAnimationFrame(() => overview(false));
   else if (doneK >= 0) focusDay(doneK);

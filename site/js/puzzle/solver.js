@@ -14,8 +14,7 @@ function staticViolation(c, pl) {
     case "cell_is": {
       const k = parseCellName(c.cell);
       if (!pl.cells.includes(k)) return false;
-      const s = pl.symbols.find((x) => x[0] === k);
-      return !s || s[1] !== c.symbol;
+      return !pl.symbols.some((x) => x[0] === k && x[1] === c.symbol);
     }
     case "col_not": {
       const col = c.col.toUpperCase().charCodeAt(0) - 65;
@@ -52,7 +51,7 @@ export class Problem {
       let need;
       if (c.type.startsWith("piece_") || c.type.startsWith("pieces_")) {
         need = this.kindNames.map((n, k) => (n.includes(c.piece) || n.includes(c.piece2) ? k : -1)).filter((k) => k >= 0);
-      } else if (c.type === "row_pieces" || c.type === "col_pieces") continue;  // checked on the full solution
+      } else if (c.type === "row_pieces" || c.type === "col_pieces" || c.type.endsWith("_visible")) continue;  // checked on the full solution
       else {
         const syms = [c.symbol, c.symbol2].filter(Boolean);
         need = kindSyms.map((ks, k) => (syms.some((s) => ks.has(s)) ? k : -1)).filter((k) => k >= 0);

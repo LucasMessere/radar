@@ -3,12 +3,12 @@
 //   (so a new game file always wins when online);
 // - map tiles: saved as she views them, served from the saved copy next time (fast, works offline);
 // - place search and anything else: untouched (always live).
-const SHELL = "radar-shell-v12";
+const SHELL = "radar-shell-v13";
 const TILES = "radar-tiles-v1";
 const MAX_TILES = 3000;
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/theme.css", "css/app.css", "vendor/leaflet.css",
   "vendor/leaflet.js", "vendor/geographiclib-geodesic.min.js", "fonts/VT323-subset.woff2",
-  "js/app.js", "js/audio.js", "js/crypto.js", "js/dither.js", "js/geo.js", "js/radar.js", "js/search.js",
+  "js/app.js", "js/audio.js", "js/crypto.js", "js/dither.js", "js/geo.js", "js/link.js", "js/radar.js", "js/search.js",
   "js/radius.js", "js/state.js", "js/trace.js", "js/words.js", "data/game.enc.json", "icons/icon-192.png"];
 const TILE_HOSTS = ["server.arcgisonline.com", "tile.openstreetmap.org"];
 
@@ -62,6 +62,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
+    if (url.pathname.startsWith("/api/")) return;   // live link: never saved
     // the owner's pages are never kept, and always the newest version
     if (/settings|\/puzzle\/|play\.js/.test(url.pathname)) { e.respondWith(fresh(req)); return; }
     e.respondWith(networkFirst(req));

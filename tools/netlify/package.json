@@ -1,0 +1,8 @@
+{
+  "name": "radar-netlify",
+  "private": true,
+  "type": "module",
+  "description": "Live link between her iPad and her phone (one small Netlify function) and the tool that uploads her website",
+  "dependencies": { "@netlify/blobs": "^11.1.15" },
+  "devDependencies": { "netlify-cli": "^27.33.0" }
+}

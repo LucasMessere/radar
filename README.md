@@ -109,3 +109,20 @@ the key, then a phone that takes the key and walks) and saves screenshots (the l
 
 Map: Esri World Light Gray Base, OpenStreetMap (day 7). Font: VT323 (SIL Open Font Licence).
 Leaflet, geographiclib.
+
+## Coloured sides
+
+Each piece has 1 or 2 coloured sides (red, blue, yellow, green), listed in `PIECE_LIB` in `site/js/settings.js`.
+They replace the old symbols in the settings page; the Python `grids` command still uses symbols.
+`node tools/rules-check.mjs <exported-game.json>` recounts the solutions with separate code.
+
+## Live link iPad -> phone
+
+After each solved day the iPad sends its progress to a small function on her own Netlify site
+(`tools/netlify/functions/link.mjs`); her phone reads it every 15 s and shows the circles.
+Day 7 is never sent: it needs the key. Without the function (test site, or a folder dragged onto
+Netlify by hand) the game works as before, without live circles.
+
+- Check on this PC: `npm install` in `tools/netlify` once, then `node tools/link-check.mjs`.
+- Upload (from `tools/netlify`, after `npx netlify login` once):
+  `npx netlify deploy --prod --no-build --site <site name> --dir ../../output/netlify --functions functions`

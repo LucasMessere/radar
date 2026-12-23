@@ -1,12 +1,12 @@
 // "Play this puzzle": the owner solves a day's grid himself (without seeing the solution) to
 // judge how hard it is. Tap a piece, rotate it, tap the grid: the piece's first square (top
 // row, leftmost) lands on the square tapped. Tap a placed piece to take it back.
-import { Grid, parsePiece, rc, rowOf, colOf, parseCellName, SYMBOL_GLYPHS } from "./puzzle/polyomino.js";
+import { Grid, parsePiece, rc, rowOf, colOf, parseCellName, COLORS, sideLine } from "./puzzle/polyomino.js";
 import { Solution, check, textFr } from "./puzzle/constraints.js";
 import { glyph, messageText } from "./puzzle/glyphs.js";
 
 const NS = "http://www.w3.org/2000/svg";
-const TINTS = ["#8ecae6", "#ffb703", "#90be6d", "#f28482", "#cdb4db", "#f4a261", "#a8dadc", "#e9c46a", "#b5e48c", "#ffafcc", "#bde0fe", "#d4a373"];
+const TINTS = ["#d2eaf5", "#ffe29a", "#d3e5c5", "#facecd", "#ebe1f1", "#fbdac0", "#dcf0f1", "#f6e7c3", "#e1f4d1", "#ffdfeb", "#e5f3ff", "#eedac7"];
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -34,7 +34,7 @@ export function openPlay(day, k, lib, onSolved) {
   const playable = new Grid(cells.filter((c) => !blocked.has(c)));
   const chars = new Map(Object.entries(day.chars).map(([n, ch]) => [parseCellName(n), ch]));
   const pieces = day.pieces.map((name, i) => {
-    const p = parsePiece(name, lib[name].shape, lib[name].label);
+    const p = parsePiece(name, lib[name].shape, lib[name].label, lib[name].edges);
     return { name, label: p.label, tint: TINTS[i % TINTS.length], orients: p.orientations(false), o: 0, at: null };
   });
   const labels = Object.fromEntries(pieces.map((p) => [p.name, p.label]));
@@ -59,6 +59,10 @@ export function openPlay(day, k, lib, onSolved) {
   function symbolsOf(p) {
     const sh = p.orients[p.o], [r0, c0] = sh.cells[0];
     return sh.symbols.map(([r, c, s]) => [rc(rowOf(p.at) + r - r0, colOf(p.at) + c - c0), s]);
+  }
+  function edgesOf(p) {
+    const sh = p.orients[p.o], [r0, c0] = sh.cells[0];
+    return sh.edges.map(([r, c, d, s]) => [rc(rowOf(p.at) + r - r0, colOf(p.at) + c - c0), d, s]);
   }
   const owner = () => {
     const m = new Map();
@@ -103,7 +107,7 @@ export function openPlay(day, k, lib, onSolved) {
   function verdict() {
     const own = owner();
     const holes = playable.cells.filter((c) => !own.has(c));
-    const sol = new Solution(playable, pieces.map((p, i) => ({ kind: i, cells: cellsOf(p), symbols: symbolsOf(p) })),
+    const sol = new Solution(playable, pieces.map((p, i) => ({ kind: i, cells: cellsOf(p), symbols: symbolsOf(p), edges: edgesOf(p) })),
                              holes, pieces.map((p) => [p.name]));
     const broken = day.constraints.filter((c) => !check(c, sol));
     const read = holes.map((c) => chars.get(c)).join("");
@@ -135,8 +139,10 @@ export function openPlay(day, k, lib, onSolved) {
       const g = svgEl("g", { "data-cell": c, class: "play__cell" });
       g.append(svgEl("rect", { x, y, width: S, height: S, fill: p ? p.tint : "var(--paper)", stroke: "var(--ink)", "stroke-width": 1.5 }));
       if (p) {
-        const sym = symbolsOf(p).find(([k]) => k === c);
-        if (sym) g.append(svgEl("text", { x: x + S / 2, y: y + S * 0.7, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" }, SYMBOL_GLYPHS[sym[1]]));
+        for (const [k, d, color] of edgesOf(p)) if (k === c) {
+          const [x1, y1, x2, y2] = sideLine(x, y, S, d, 4);
+          g.append(svgEl("line", { x1, y1, x2, y2, stroke: COLORS[color], "stroke-width": 7, "data-side": `${d}${color}` }));
+        }
       } else {
         g.append(glyph(svgEl, chars.get(c), x, y, S, done ? "var(--signal)" : "var(--ink)"));
       }
@@ -156,7 +162,10 @@ export function openPlay(day, k, lib, onSolved) {
       const h = Math.max(...sh.cells.map((q) => q[0])) + 1, w = Math.max(...sh.cells.map((q) => q[1])) + 1;
       const svg = svgEl("svg", { viewBox: `-1 -1 ${w * S2 + 2} ${h * S2 + 2}`, width: w * S2 + 2, height: h * S2 + 2, "aria-hidden": "true" });
       for (const [r, c] of sh.cells) svg.append(svgEl("rect", { x: c * S2, y: r * S2, width: S2, height: S2, fill: p.tint, stroke: "var(--ink)" }));
-      for (const [r, c, s] of sh.symbols) svg.append(svgEl("text", { x: c * S2 + S2 / 2, y: r * S2 + S2 * 0.8, "text-anchor": "middle", "font-size": 12, fill: "var(--ink)" }, SYMBOL_GLYPHS[s]));
+      for (const [r, c, d, color] of sh.edges) {
+        const [x1, y1, x2, y2] = sideLine(c * S2, r * S2, S2, d, 1.5);
+        svg.append(svgEl("line", { x1, y1, x2, y2, stroke: COLORS[color], "stroke-width": 4 }));
+      }
       return el("button", { type: "button", class: "play__piece", "aria-pressed": String(p === selected), disabled: p.at != null || done,
                             "aria-label": `Piece ${p.label}${p.at != null ? " (placed)" : ""}`, onclick: () => { selected = p; status.textContent = ""; draw(); } },
         svg, el("span", {}, p.label));

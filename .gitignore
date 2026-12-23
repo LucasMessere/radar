@@ -10,3 +10,4 @@ __pycache__/
 !examples/*.gpx
 node_modules/
 site/data/game.rehearsal.enc.json
+.netlify/

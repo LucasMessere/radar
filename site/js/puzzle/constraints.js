@@ -1,6 +1,6 @@
 // Puzzle rules drawn on the photo cards (port of generator/constraints.py).
 // A rule is a plain object, e.g. {type: "col_has", symbol: "triangle", col: "B"}.
-import { SYMBOL_FR, SYMBOL_GLYPHS, cellName, colLetter, colOf, parseCellName, rowOf } from "./polyomino.js";
+import { COLOR_FR, DIRS, SYMBOL_FR, SYMBOL_GLYPHS, cellName, colLetter, colOf, parseCellName, rowOf } from "./polyomino.js";
 
 export class Solution {
   constructor(grid, placements, holes, kindNames) {
@@ -10,7 +10,11 @@ export class Solution {
     this.holeSet = new Set(holes);
     this.kindNames = kindNames;
     this.symCells = {};
-    for (const p of placements) for (const [k, s] of p.symbols) (this.symCells[s] ||= []).push(k);
+    this.sides = {};                      // colour -> [[cell, direction]...]
+    for (const p of placements) {
+      for (const [k, s] of p.symbols) (this.symCells[s] ||= []).push(k);
+      for (const [k, d, s] of p.edges || []) (this.sides[s] ||= []).push([k, d]);
+    }
   }
   pieceCells(name) {
     const kinds = new Set(this.kindNames.map((n, i) => (n.includes(name) ? i : -1)).filter((i) => i >= 0));
@@ -21,7 +25,8 @@ export class Solution {
       holes: this.holes.map(cellName),
       pieces: this.placements.map((p) => ({
         piece: this.kindNames[p.kind][0], cells: p.cells.map(cellName),
-        symbols: Object.fromEntries(p.symbols.map(([k, s]) => [cellName(k), s])),
+        symbols: Object.fromEntries(p.symbols.filter(([, s]) => !COLOR_FR[s]).map(([k, s]) => [cellName(k), s])),
+        edges: (p.edges || []).map(([k, d, s]) => [cellName(k), d, s]),
       })),
     };
   }
@@ -40,7 +45,27 @@ const rowsOf = (cells) => new Set(cells.map(rowOf));
 const colsOf = (cells) => new Set(cells.map(colOf));
 const meets = (a, b) => [...a].some((x) => b.has(x));
 
+// ---- coloured sides ----
+const step = (k, d) => {   // the square on the other side (null outside the paper)
+  const r = rowOf(k) + DIRS[d][0], c = colOf(k) + DIRS[d][1];
+  return r < 0 || c < 0 || c > 15 ? null : r * 16 + c;
+};
+const sidesOf = (s, color) => s.sides[color] || [];
+/** Two coloured sides are glued when they lie on the same line, one on each side of it. */
+function glued(s, a, b) {
+  const other = new Set(sidesOf(s, b).map(([k, d]) => k * 4 + d));
+  return sidesOf(s, a).some(([k, d]) => { const n = step(k, d); return n != null && other.has(n * 4 + (d + 2) % 4); });
+}
+const atBorder = (s, color) => sidesOf(s, color).some(([k, d]) => { const n = step(k, d); return n == null || !s.grid.has(n); });
+const byHole = (s, color) => sidesOf(s, color).some(([k, d]) => { const n = step(k, d); return n != null && s.holeSet.has(n); });
+
 export const CHECKS = {
+  sides_meet: (c, s) => glued(s, c.symbol, c.symbol2),
+  sides_apart: (c, s) => !glued(s, c.symbol, c.symbol2),
+  side_border: (c, s) => atBorder(s, c.symbol),
+  side_not_border: (c, s) => !atBorder(s, c.symbol),
+  side_visible: (c, s) => byHole(s, c.symbol),
+  side_not_visible: (c, s) => !byHole(s, c.symbol),
   col_has: (c, s) => sc(s, c.symbol).some((k) => colOf(k) === colIdx(c)),
   row_has: (c, s) => sc(s, c.symbol).some((k) => rowOf(k) === c.row - 1),
   col_not: (c, s) => !sc(s, c.symbol).some((k) => colOf(k) === colIdx(c)),
@@ -68,7 +93,8 @@ export function check(c, sol) {
 export const checkAll = (cs, sol) => cs.every((c) => check(c, sol));
 
 // Preference when several rules work: symbol rules first, "cell stays visible" last (gives a lot away).
-export const PREFERENCE = { col_has: 0, row_has: 0, row_pieces: 0, col_pieces: 0, same_row: 1, same_col: 1, adjacent: 1,
+// Coloured sides come before everything.
+export const PREFERENCE = { sides_meet: -1, sides_apart: -1, side_visible: -0.5, side_border: -0.5, side_not_border: 0, side_not_visible: 0, col_has: 0, row_has: 0, row_pieces: 0, col_pieces: 0, same_row: 1, same_col: 1, adjacent: 1,
   pieces_touch: 1, col_not: 2, row_not: 2, not_adjacent: 2, pieces_apart: 2, cell_is: 3, piece_not_edge: 3,
   piece_touches_edge: 3, cell_visible: 5 };
 
@@ -86,11 +112,26 @@ export function candidates(sol, pieceNames) {
     if (cells.length === 1) out.push({ type: "cell_is", symbol: s, cell: cellName(cells[0]) });
   }
   syms.forEach((a, i) => syms.slice(i + 1).forEach((b) => {
-    for (const t of ["adjacent", "not_adjacent", "same_row", "same_col"]) {
+    // "touches" would be unclear for a colour: glued sides have their own rules
+    for (const t of COLOR_FR[a] || COLOR_FR[b] ? ["same_row", "same_col"] : ["adjacent", "not_adjacent", "same_row", "same_col"]) {
       const c = { type: t, symbol: a, symbol2: b };
       if (check(c, sol)) out.push(c);
     }
   }));
+  const colors = Object.keys(sol.sides).sort();
+  colors.forEach((a, i) => {
+    for (const t of ["side_border", "side_not_border", "side_visible", "side_not_visible"]) {
+      const c = { type: t, symbol: a };
+      if (check(c, sol)) out.push(c);
+    }
+    for (const b of colors.slice(i)) {
+      if (a === b && sol.sides[a].length < 2) continue;
+      for (const t of ["sides_meet", "sides_apart"]) {
+        const c = { type: t, symbol: a, symbol2: b };
+        if (check(c, sol)) out.push(c);
+      }
+    }
+  });
   for (const name of pieceNames) for (const t of ["piece_touches_edge", "piece_not_edge"]) {
     const c = { type: t, piece: name };
     if (check(c, sol)) out.push(c);
@@ -116,6 +157,20 @@ export function candidates(sol, pieceNames) {
 /** The rule as written on the photo card (French, for the player). */
 export function textFr(c, labels = {}) {
   const a = SYMBOL_FR[c.symbol] || "", b = SYMBOL_FR[c.symbol2] || "", g = SYMBOL_GLYPHS[c.symbol] || "";
+  const col = COLOR_FR[c.symbol], col2 = COLOR_FR[c.symbol2];
+  if (col) {
+    const one = `un côté ${col}`, none = `aucun côté ${col}`, same = col === col2;
+    const t = {
+      sides_meet: same ? `deux côtés ${col}s sont collés l'un à l'autre` : `${one} est collé à un côté ${col2}`,
+      sides_apart: same ? `les côtés ${col}s ne sont jamais collés entre eux` : `${none} n'est collé à un côté ${col2}`,
+      side_border: `${one} est au bord de la grille`, side_not_border: `${none} n'est au bord de la grille`,
+      side_visible: `${one} donne sur une case visible`, side_not_visible: `${none} ne donne sur une case visible`,
+      col_has: `${one} en colonne ${c.col}`, row_has: `${one} en ligne ${c.row}`,
+      col_not: `${none} en colonne ${c.col}`, row_not: `${none} en ligne ${c.row}`, cell_is: `${one} sur la case ${c.cell}`,
+      same_row: `${one} et un côté ${col2} sont sur la même ligne`, same_col: `${one} et un côté ${col2} sont dans la même colonne`,
+    }[c.type];
+    if (t) return t;
+  }
   const piece = labels[c.piece] || c.piece || "", piece2 = labels[c.piece2] || c.piece2 || "";
   return ({
     col_has: `${g} en colonne ${c.col}`, row_has: `${g} en ligne ${c.row}`,

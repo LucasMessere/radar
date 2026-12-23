@@ -9,8 +9,8 @@ puzzles: step 3 "Generate puzzles" done); a grids.json from `python -m generator
 For each day, at actual size (20 mm squares):
   J-6_grid.svg      what she gets: every square and its character (decoys included)
   J-6_solution.svg  the same grid with the pieces placed: one group per piece (its colour, outline
-                    and symbols), and the 10 squares that stay visible in red
-  pieces.svg        every piece used, with its symbols
+                    and coloured sides), and the 10 squares that stay visible in red
+  pieces.svg        every piece used, with its coloured sides
   answers.txt       per day: what the visible squares read, the rule for the photo card, every rule
                     in force, where each piece goes, and the grid as text
 Each kind of thing is its own named group (layer in Illustrator): squares, characters, pieces...
@@ -29,8 +29,10 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent
 CELL = 20.0                       # mm
 INK, SIGNAL, PAPER = "#1b1f3a", "#d7263d", "#ffffff"
-TINTS = ["#8ecae6", "#ffb703", "#90be6d", "#f28482", "#cdb4db", "#f4a261", "#a8dadc", "#e9c46a",
-         "#b5e48c", "#ffafcc", "#bde0fe", "#d4a373"]
+TINTS = ["#d2eaf5", "#ffe29a", "#d3e5c5", "#facecd", "#ebe1f1", "#fbdac0", "#dcf0f1", "#f6e7c3",
+         "#e1f4d1", "#ffdfeb", "#e5f3ff", "#eedac7"]
+COLORS = {"red": "#d7263d", "blue": "#1b66d2", "yellow": "#e0a100", "green": "#1f9d55"}   # as in polyomino.js
+SIDE = 3.0                        # mm: width of a coloured side
 SYMBOLS = {"triangle": "▲", "circle": "●", "dash": "—", "cross": "✚", "star": "★"}
 SHAPE_SYMBOLS = {"^": "triangle", "o": "circle", "-": "dash", "+": "cross", "*": "star"}
 # map pin in a 1 x 1 square (same shape as site/js/puzzle/glyphs.js)
@@ -53,8 +55,9 @@ def piece_library() -> dict:
     """The settings page's pieces (label + shape), read from site/js/settings.js."""
     js = (SRC / "site" / "js" / "settings.js").read_text(encoding="utf-8")
     lib = {}
-    for name, label, shape in re.findall(r'(P\d+): \{ label: "([^"]*)", shape: "([^"]*)" \}', js):
-        lib[name] = {"label": label, "rows": shape.replace("\\n", "\n").split("\n")}
+    for name, label, shape, edges in re.findall(r'(P\d+): \{ label: "([^"]*)", shape: "([^"]*)", edges: "([^"]*)" \}', js):
+        lib[name] = {"label": label, "rows": shape.replace("\\n", "\n").split("\n"),
+                     "edges": [(m[1], "nesw".index(m[2]), m[3]) for m in re.finditer(r"(\w\d+)([nesw]):(\w+)", edges)]}
     return lib
 
 
@@ -102,6 +105,15 @@ def piece_outline(cells: set[tuple[int, int]], x0=0.0, y0=0.0) -> str:
     return "".join(segs)
 
 
+def side_svg(r: int, c: int, d: int, color: str, x0=0.0, y0=0.0) -> str:
+    """A coloured side: a strip just inside the square (d: 0 top, 1 right, 2 bottom, 3 left)."""
+    x, y = x0 + c * CELL, y0 + r * CELL
+    if d == 1: x += CELL - SIDE
+    if d == 2: y += CELL - SIDE
+    w, h = (CELL, SIDE) if d % 2 == 0 else (SIDE, CELL)
+    return f'<rect class="side-{color}" x="{x:.2f}" y="{y:.2f}" width="{w}" height="{h}" fill="{COLORS[color]}"/>'
+
+
 def grid_svgs(day: dict, lib: dict) -> tuple[str, str]:
     rows, cols, chars = day["rows"], day["cols"], day["chars"]
     blocked = set(day.get("blocked") or [])
@@ -139,6 +151,11 @@ def grid_svgs(day: dict, lib: dict) -> tuple[str, str]:
         body.append("</g>")
     body.append("</g>")
     body += squares()
+    body.append('<g id="coloured-sides">')
+    for p in day["solution"]["pieces"]:
+        for n, d, color in p.get("edges") or []:
+            body.append(side_svg(*cell_rc(n), d, color))
+    body.append("</g>")
     body.append('<g id="piece-outlines" fill="none" stroke="#1b1f3a" stroke-width="1.2" stroke-linecap="square">')
     for p in day["solution"]["pieces"]:
         body.append(f'<path d="{piece_outline({cell_rc(n) for n in p["cells"]})}"/>')
@@ -175,6 +192,8 @@ def pieces_svg(names: list[str], lib: dict) -> str:
         for r, c in sorted(cells):
             body.append(f'<rect x="{x + c * CELL}" y="{y + r * CELL}" width="{CELL}" height="{CELL}" fill="none" '
                         f'stroke="{INK}" stroke-width="0.4"/>')
+        for n, d, color in shape["edges"]:
+            body.append(side_svg(*cell_rc(n), d, color, x, y))
         body.append(f'<path d="{piece_outline(cells, x, y)}" fill="none" stroke="{INK}" stroke-width="1"/>')
         for r, line in enumerate(rows):
             for c, ch in enumerate(line):

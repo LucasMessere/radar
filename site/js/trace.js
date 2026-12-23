@@ -44,8 +44,9 @@ export function encodeTrace(radii) {
   return out.match(/.{1,4}/g).join("-");
 }
 
-/** Typed key -> radii (strings like "12.4"), or null if it is not a valid key for nDays. */
-export function decodeTrace(code, nDays) {
+/** Typed key -> radii (strings like "12.4"), or null if it is not a valid key for nDays.
+ *  partial: the live progress of the tablet, where the days not solved yet are null. */
+export function decodeTrace(code, nDays, partial = false) {
   const clean = String(code).toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   const len = 3 + nDays * 2;
   let bits = 0, acc = 0;
@@ -66,7 +67,7 @@ export function decodeTrace(code, nDays) {
   const radii = [];
   for (let i = 0; i < nDays; i++) {
     const v = (body[1 + 2 * i] << 8) | body[2 + 2 * i];
-    if (!v) return null;
+    if (!v && !partial) return null;
     radii.push(radiusFromCode(v));
   }
   return radii;

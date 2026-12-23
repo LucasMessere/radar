@@ -51,9 +51,14 @@ await page.click("[data-tab=puzzles]");
 await page.click("#day-j5 >> text=Add a piece");
 const piecesJ4 = await page.$$eval("#day-j4 .pchip input:checked", (x) => x.length);
 const lockedJ4 = await page.$$eval("#day-j4 .pchip input:disabled", (x) => x.length);
+// a rule about glued sides hides the row/column field and offers two colours; then cancelled
+await page.click("#day-j5 >> text=Add a rule");
+await page.selectOption("#rule-j5-t", "sides_meet");
+if (await page.isVisible("#rule-j5-w") || !(await page.isVisible("#rule-j5-s2"))) throw new Error("glued-sides rule form");
+await page.click("#day-j5 .ruleform >> text=Cancel");
 await page.click("#day-j5 >> text=Add a rule");
 await page.selectOption("#rule-j5-t", "row_not");
-await page.selectOption("#rule-j5-s", "triangle");
+await page.selectOption("#rule-j5-s", "red");
 await page.fill("#rule-j5-w", "99");
 await page.click("#day-j5 >> text=Add this rule");
 const badRowMsg = await page.textContent("#day-j5 .ruleform .err");
@@ -86,13 +91,13 @@ for (const sp of d1.solution.pieces) {
   await page.click(`dialog.play [aria-label="Piece ${LABEL[sp.piece]}"]`);
   for (let rot = 0; rot < 4; rot++) {
     await page.click(`dialog.play [data-cell="${target[0]}"]`);
-    const syms = Object.entries(sp.symbols).map(([n, sy]) => [cellNum(n), { triangle: "▲", circle: "●", dash: "—", cross: "✚", star: "★" }[sy]]);
+    const syms = sp.edges.map(([n, d, color]) => [cellNum(n), `${d}${color}`]);
     const good = await page.evaluate(([t, sy]) => {
       const fill = (c) => document.querySelector(`dialog.play [data-cell="${c}"] rect`)?.getAttribute("fill");
       const f = fill(t[0]);
       return f !== "var(--paper)" && t.every((c) => fill(c) === f) &&
         [...document.querySelectorAll("dialog.play [data-cell] rect")].filter((r) => r.getAttribute("fill") === f).length === t.length &&
-        sy.every(([c, g]) => document.querySelector(`dialog.play [data-cell="${c}"] text`)?.textContent === g);
+        sy.every(([c, g]) => document.querySelector(`dialog.play [data-cell="${c}"] [data-side="${g}"]`));
     }, [target, syms]);
     if (good) break;
     const placed = await page.evaluate((c) => document.querySelector(`dialog.play [data-cell="${c}"] rect`).getAttribute("fill") !== "var(--paper)", target[0]);

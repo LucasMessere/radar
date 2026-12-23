@@ -1,7 +1,7 @@
 """`print`: files to print and cut, at real size.
 
 grids_J6.pdf ... grids_J0.pdf  one grid per page, squares of cell_mm (default 20 mm)
-pieces.svg                     laser cutting: red 0.1 mm cut line, black = engraved symbol
+pieces.svg                     laser cutting: red 0.1 mm cut line, black = engraved symbol, coloured strips = sides to paint
 pieces.pdf                     same at real size, to glue on cardboard and cut by hand
 pieces.stl (--stl)             3D printing, symbol raised 1 mm
 photo_cards.pdf                postcards: photo (--dither = 1-bit Atkinson) + stamped rule
@@ -27,6 +27,7 @@ pdfmetrics.registerFont(TTFont(FONT, str(ROOT / "assets" / "fonts" / "VT323-Regu
 INK = HexColor("#14161f")
 SIGNAL = HexColor("#d7263d")
 PAPER = HexColor("#f3ecdc")
+SIDE_COLORS = {"red": "#d7263d", "blue": "#1b66d2", "yellow": "#e0a100", "green": "#1f9d55"}
 GLYPH_TO_SYMBOL = {"▲": "triangle", "●": "circle", "—": "dash", "✚": "cross", "★": "star"}
 
 
@@ -255,6 +256,12 @@ def piece_layout(pieces: dict, cell_mm: float, width_mm: float, gap_mm=5.0):
     return out, y + row_h + gap_mm
 
 
+def side_rect(r, c, d, size, strip):
+    """Coloured side as (x, y, w, h), y down: a strip inside the square (d: 0 top, 1 right, 2 bottom, 3 left)."""
+    x, y = c * size + (size - strip if d == 1 else 0), r * size + (size - strip if d == 2 else 0)
+    return (x, y, size, strip) if d % 2 == 0 else (x, y, strip, size)
+
+
 def make_pieces_svg(grids, out: Path, width_mm=280.0):
     cm = grids["cell_mm"]
     lay, height = piece_layout(grids["pieces"], cm, width_mm)
@@ -265,6 +272,9 @@ def make_pieces_svg(grids, out: Path, width_mm=280.0):
         for loop in outline(p["cells"]):
             d = "M " + " L ".join(f"{x + px * cm:.3f},{y + py * cm:.3f}" for px, py in loop) + " Z"
             parts.append(f'<path d="{d}" fill="none" stroke="#ff0000" stroke-width="0.1"/>')
+        for (r, c), d, color in p.get("edges") or []:
+            sx, sy, w, h = side_rect(r, c, d, cm, cm * 0.15)
+            parts.append(f'<rect x="{x + sx:.3f}" y="{y + sy:.3f}" width="{w:.3f}" height="{h:.3f}" fill="{SIDE_COLORS[color]}"/>')
         for (r, c), sym in p["symbols"]:
             cx, cy = x + (c + 0.5) * cm, y + (r + 0.5) * cm
             for poly in symbol_path(sym, cx, -cy, cm * 0.55):
@@ -291,6 +301,10 @@ def make_pieces_pdf(grids, out: Path):
             c.setStrokeColor(Color(0.75, 0.75, 0.75))
             c.setLineWidth(0.3)
             c.rect((x + cc * cm) * mm, (page_h - yy - (r + 1) * cm) * mm, cm * mm, cm * mm, stroke=1, fill=0)
+        for (r, cc), d, color in p.get("edges") or []:
+            sx, sy, w, h = side_rect(r, cc, d, cm, cm * 0.15)
+            c.setFillColor(HexColor(SIDE_COLORS[color]))
+            c.rect((x + sx) * mm, (page_h - yy - sy - h) * mm, w * mm, h * mm, stroke=0, fill=1)
         c.setStrokeColor(SIGNAL)
         c.setLineWidth(0.8)
         for loop in outline(p["cells"]):
@@ -487,6 +501,10 @@ def make_solutions(grids, out: Path):
         y_top = H - 45 * mm
         draw_grid(c, day, cell, x0, y_top, highlight=set(day["solution"]["holes"]), fills=fills)
         for p in day["solution"]["pieces"]:
+            for name, d, color in p.get("edges") or []:
+                sx, sy, w, h = side_rect(int(name[1:]) - 1, ord(name[0]) - 65, d, cell, cell * 0.15)
+                c.setFillColor(HexColor(SIDE_COLORS[color]))
+                c.rect(x0 + sx, y_top - sy - h, w, h, stroke=0, fill=1)
             for name, sym in p["symbols"].items():
                 cc, r = ord(name[0]) - 65, int(name[1:]) - 1
                 draw_symbol(c, sym, x0 + cc * cell + cell * 0.8, y_top - r * cell - cell * 0.2, cell * 0.25)

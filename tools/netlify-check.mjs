@@ -12,7 +12,7 @@ const browser = await chromium.launch({ channel: "msedge", headless: true });
 const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => { if (m.type() === "error" && !/tile|arcgis|openstreetmap/i.test(m.text())) errors.push(m.text()); });
+page.on("console", (m) => { if (m.type() === "error" && !/tile|arcgis|openstreetmap/i.test(m.text()) && !m.location().url.includes("/api/link")) errors.push(m.text()); });
 
 await page.goto(base + "?test=1");
 await page.click("#boot-go", { timeout: 20000 });
