@@ -29,6 +29,13 @@ To play the test game on the PC:
 
 ```powershell
 cd site; ..\.venv\Scripts\python -m http.server 8765
+
+**Before the game is ready** (countdown to 7 January, 12:00, no game inside):
+`.venv\Scripts\python tools\make_netlify.py --waiting` builds `output\netlify-waiting\`. Drag it onto her Netlify site.
+Later, drag `output\netlify` onto the same site: she still sees the same countdown, and the game opens at the hour.
+Check that both look the same: `node tools/gate-check.mjs <waiting address> <game address> <folder for pictures>`.
+
+**Her instruction sheet** (A5, QR code): `.venv\Scripts\python tools\make_sheet.py <address of her site>` writes `output\sheet\`.
 ```
 
 then open http://127.0.0.1:8765/?test=1 (the Menu shows the test answers).
@@ -134,8 +141,8 @@ Netlify by hand) the game works as before, without live circles.
 
 Settings page, step 4 "Pieces": 3D view and STL files, always made from the pieces chosen in step 3
 (`site/js/pieces3d.js` makes the shapes, `pieces-view.js` shows them; three.js and manifold are in `site/vendor/`).
-`1_test-piece.stl` (the first piece, to try the printer), `1_test-edges.stl` (sides in 3 sizes), `2_other-pieces.stl` (the rest, on one plate), one file per colour of side.
-Sizes to adjust after the test piece are at the top of `pieces3d.js` (`PLAY` = gap around a side, `FIT` = slots, `GAP` = play between pieces).
+`1_test-piece.stl` (the first piece, to try the printer), `1_test-edges.stl` (its coloured edges), `2_other-pieces.stl` (the rest, on one plate), one file per colour of edge.
+The coloured edges are L-shaped strips glued over the edge of a piece: nothing has to fit. Their width is a setting of step 4; other sizes are at the top of `pieces3d.js` (`LEG` = thickness, `GLUE` = room for glue, `GAP` = play between pieces).
 Checks: `node tools/pieces-check.mjs <outDir> [address]`, then `python tools/check_stl.py <outDir>/stl/all.zip`.
 
 The grids are made for an A5 board (6 squares of 16 mm): `tools/make_grids_svg.py` also writes one A5 sheet per day.

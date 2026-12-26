@@ -1,19 +1,20 @@
 // 3D-printable pieces: each piece is a fragment of a radar screen, in pixels like the website.
 // Layers, in mm: a body (0 to BASE), then the raised drawing (RELIEF) and the icon, a little higher, printed in one go.
-// The coloured sides are separate parts, glued into slots of their own shape. Everything lies flat: no supports. Rows go down, y goes up.
+// The coloured sides are separate strips with an L cross-section, glued over the edge of the piece: one leg on top, one leg down
+// the outside. Nothing fits into anything, so the printer's precision does not matter. No supports. Rows go down, y goes up.
 import Module from "../vendor/manifold/manifold.js";
 import { DIRS } from "./puzzle/polyomino.js";
 
 const N = 12;                       // pixels per square
 export const BASE = 3, RELIEF = 0.6; // change the filament at BASE to get the drawing in another colour
 const ICON_UP = 0.6;                // icons stand a little above the drawing
-const FLOOR = 1.2;                  // bottom of the slots
 const GAP = 0.2;                    // taken off every side of a piece, so neighbours slide
-const FIT = 0.15;                   // the slots are this much larger than the drawn strip, on every side (0.15 alone was too tight on the owner's printer)
-export const PLAY = 0.4;            // real gap around a printed strip: the rest is taken off the strip, so printed pieces stay good
-export const TEST_PLAYS = [0.25, 0.4, 0.55];
 const FOOT = 0.2;                   // the first layers spread on the printer plate: the bottom of a strip is this much smaller
-const SIDE_W = 2.4, SIDE_INSET = 2, TAB_W = 4, TAB_D = 1.4;
+export const SIDE_W = 4;            // default width of the coloured edge, seen from above (a setting of the page)
+const LEG = 1.2;                    // thickness of both legs of the L
+const GLUE = 0.3;                   // room for glue behind the outer leg
+const SHORT = 1.5;                  // a strip is this much shorter than its square, at both ends
+const LIFT = 0.4;                   // the outer leg stops above the table, so the piece lies flat
 export const ICONS = {              // 8 x 8 pixels
   triangle: ["...##...", "...##...", "..####..", "..####..", ".######.", ".######.", "########", "########"],
   circle: ["..####..", ".######.", "########", "########", "########", "########", ".######.", "..####.."],
@@ -40,7 +41,7 @@ const rect = (x0, y0, x1, y1) => M.CrossSection.square([x1 - x0, y1 - y0]).trans
 const join = (list) => M.CrossSection.union(list);
 const solid = (shape, z0, z1) => shape.extrude(z1 - z0).translate([0, 0, z0]);
 
-function maker(S) {
+function maker(S, W) {
   const px = S / N;
   const pixel = (j, i) => rect(i * px - 0.03, -(j + 1) * px - 0.03, (i + 1) * px + 0.03, -j * px + 0.03);  // a hair bigger: corners join cleanly
   const at = (shape, r, c) => shape.translate([(c + 0.5) * S, -(r + 0.5) * S]);
@@ -50,13 +51,8 @@ function maker(S) {
     ICONS[kind].forEach((row, j) => [...row].forEach((ch, i) => { if (ch === "#") on.push(pixel(j, i)); }));
     return join(on).translate([-4 * px, 4 * px]).offset(grow - 0.03, "Miter");
   }
-  /** A side strip with its tab, around the centre of a square; d: 0 top, 1 right, 2 bottom, 3 left. */
-  function strip(d, grow = 0) {
-    const h = S / 2, out = grow > 0 ? h + 1 : h - GAP;         // the slot is open towards the outside
-    const bar = rect(-h + SIDE_INSET - grow, h - GAP - SIDE_W - grow, h - SIDE_INSET + grow, out);
-    const tab = rect(-TAB_W / 2 - grow, h - GAP - SIDE_W - TAB_D - grow, TAB_W / 2 + grow, h - GAP - 0.5);   // well into the bar: they must stay one part
-    return join([bar, tab]).rotate(-90 * d);
-  }
+  /** A band along side d of a square (0 top, 1 right, 2 bottom, 3 left), from the outside to `depth` inside the piece's edge. */
+  const band = (d, depth, end = 0, out = 1) => rect(-S / 2 + end, S / 2 - GAP - depth, S / 2 - end, S / 2 - GAP + out).rotate(-90 * d);
   /** The piece seen from above, with stepped pixel corners. */
   function outline(cells) {
     const has = new Set(cells.map(String)), cut = [];
@@ -96,12 +92,12 @@ function maker(S) {
     return join(shape.decompose().filter((g) => g.area() > 0.6 * px * px));   // no crumbs too small to print
   }
   function piece(name, p) {
-    const body = outline(p.cells), slots = [], clear = [];
+    const back = [], bare = [];      // the edge is set back for the outer leg, and the top stays plain under the other leg
     const icons = p.icons.map(([r, c, kind]) => solid(at(icon(kind), r, c), BASE - 0.2, BASE + RELIEF + ICON_UP));
-    for (const [r, c, d] of p.sides) { const s = at(strip(d, FIT), r, c); slots.push(s); clear.push(s.offset(0.7, "Miter")); }
-    const upper = slots.length ? body.subtract(join(slots)) : body;
-    const top = drawing(p, body, clear.length ? join(clear) : null);
-    const mesh = M.Manifold.union([solid(body, 0, FLOOR), solid(upper, FLOOR - 0.1, BASE), solid(top, BASE - 0.2, BASE + RELIEF), ...icons]);
+    for (const [r, c, d] of p.sides) { back.push(at(band(d, LEG + GLUE), r, c)); bare.push(at(band(d, W + 0.8), r, c)); }
+    const full = outline(p.cells), body = back.length ? full.subtract(join(back)) : full;
+    const top = drawing(p, body, bare.length ? join(bare) : null);
+    const mesh = M.Manifold.union([solid(body, 0, BASE), solid(top, BASE - 0.2, BASE + RELIEF), ...icons]);
     // its number underneath, mirrored so it reads right when the piece is turned over
     const [r, c] = p.cells.at(-1), w = name.length * 4 - 1, dots = [];
     [...name].forEach((ch, n) => [...FONT[ch]].forEach((v, k) => {
@@ -109,14 +105,12 @@ function maker(S) {
     }));
     return mesh.subtract(solid(at(join(dots), r, c), -1, 0.4));
   }
-  /** A coloured side to print, lying on its bottom; marks = small notches on top, to tell test sizes apart. */
-  function side(d, play = PLAY, marks = 0) {
-    const shape = strip(0, FIT - play), top = BASE + RELIEF - FLOOR, y = S / 2 - GAP;
-    let m = solid(shape, 0.4, top).add(solid(shape.offset(-FOOT, "Miter"), 0, 0.41));
-    for (let i = 0; i < marks; i++) { const x = (i - (marks - 1) / 2) * 2.6; m = m.subtract(solid(rect(x - 0.5, y - 1.2, x + 0.5, y + 1), top - 0.8, top + 1)); }
-    return m.rotate([0, 0, -90 * d]);
+  /** A coloured side in its place on the piece. */
+  function side(d) {
+    const top = band(0, W, SHORT, 0), leg = band(0, LEG, SHORT, 0), z = BASE + LEG;
+    return M.Manifold.union([solid(top, BASE, z - 0.29), solid(top.offset(-FOOT, "Miter"), z - 0.3, z), solid(leg, LIFT, BASE + 0.1)]).rotate([0, 0, -90 * d]);
   }
-  return { at, icon, strip, piece, side };
+  return { piece, side };
 }
 
 /** Triangles of a solid: Float32Array, 9 numbers per triangle. */
@@ -128,18 +122,19 @@ function triangles(m) {
 
 const cache = new Map();   // the same piece at the same size is only computed once
 /** {name, cells, icons: [[r,c,kind]], sides: [[r,c,d,colour]]} -> {body, parts: [{color, tris}]}, all in place. */
-export function pieceSolids(p, S) {
-  const key = signature(p, S);
+export function pieceSolids(p, S, W = SIDE_W) {
+  const key = signature(p, S, W);
   if (!cache.has(key)) {
-    const k = maker(S);
+    const k = maker(S, W);
     cache.set(key, { body: triangles(k.piece(p.name, p)), parts: [
-      ...p.sides.map(([r, c, d, color]) => ({ color, tris: triangles(k.side(d).translate([(c + 0.5) * S, -(r + 0.5) * S, FLOOR])) }))] });
+      ...p.sides.map(([r, c, d, color]) => ({ color, tris: triangles(k.side(d).translate([(c + 0.5) * S, -(r + 0.5) * S, 0])) }))] });
   }
   return cache.get(key);
 }
-const DESIGN = 5;          // change it when the shapes change: the page then says "print again"
-export const signature = (p, S) => JSON.stringify([DESIGN, p.name, p.cells, p.icons, p.sides, S]);
-export const sideSolid = (S, play, marks) => triangles(maker(S).side(0, play, marks));
+const DESIGN = 6;          // change it when the shapes change: the page then says "print again"
+export const signature = (p, S, W = SIDE_W) => JSON.stringify([DESIGN, p.name, p.cells, p.icons, p.sides, S, W]);
+/** A strip ready to print: upside down, its visible face on the plate, the outer leg pointing up. */
+export const sideSolid = (S, W = SIDE_W) => triangles(maker(S, W).side(0).rotate([180, 0, 0]));
 /** Lay parts side by side on the printer plate. */
 export function plate(list, width = 170, gap = 4) {
   let x = 0, y = 0, row = 0;

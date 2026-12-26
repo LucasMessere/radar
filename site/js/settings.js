@@ -69,7 +69,7 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    home_radius_km: null, rules: {}, grid_cols: 6, cell_mm: 16, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
+    home_radius_km: null, rules: {}, grid_cols: 6, cell_mm: 16, side_mm: 4, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
     grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
@@ -803,19 +803,20 @@ function solidPiece(name) {
 const newPieces = () => ALL_IDS.map((id, k) => ({ id, names: state.pieces[id].filter((n) => !k || !state.pieces[ALL_IDS[k - 1]].includes(n)) }));
 
 /** Every file to print: {name, what, qty, pieces, sig, tris()}. */
-/** The colour of a side does not change the piece itself: only its slots count. */
+/** The colour of a side does not change the piece itself, only its place does. */
 const bodySig = (s) => s?.replace(/"(red|blue|yellow|green)"/g, '""');
 function printFiles() {
-  const S = state.cell_mm, used = state.pieces.j0.map(solidPiece), out = [];
+  const S = state.cell_mm, W = state.side_mm, used = state.pieces.j0.map(solidPiece), out = [];
   const spare = (list) => [...new Set(list)].sort().flatMap((x) => [...list.filter((y) => y === x), x]);   // plus one spare of each kind
-  const sig = (n) => bodySig(P3.signature(solidPiece(n), S)), body = (n) => P3.pieceSolids(solidPiece(n), S).body;
+  const sig = (n) => bodySig(P3.signature(solidPiece(n), S, W)), body = (n) => P3.pieceSolids(solidPiece(n), S, W).body;
   const list = (names) => names.map((n) => `${PIECE_LIB[n].label} (${n})`).join(", ");
   // first a real piece of the game, to try the printer; the coloured sides are always in files of their own
   const [test, ...others] = state.pieces.j0;
   out.push({ name: "1_test-piece.stl", what: `Print this first: the real piece ${list([test])}, alone`,
     pieces: [test], sig: `alone ${sig(test)}`, tris: () => P3.plate([body(test)]) });
-  out.push({ name: "1_test-edges.stl", what: `3 edges to try in the slots of the test piece. 1 notch: gap ${P3.TEST_PLAYS[0]} mm, 2 notches: ${P3.TEST_PLAYS[1]} mm, 3 notches: ${P3.TEST_PLAYS[2]} mm. Any colour`,
-    sig: `plays ${P3.TEST_PLAYS} ${S}`, tris: () => P3.plate(P3.TEST_PLAYS.map((p, i) => P3.sideSolid(S, p, i + 1))) });
+  const nTest = solidPiece(test).sides.length;
+  if (nTest) out.push({ name: "1_test-edges.stl", what: `The ${nTest} edges of the test piece, to try the gluing. Any colour`,
+    sig: `L test ${nTest} ${S} ${W}`, tris: () => P3.plate(Array(nTest).fill(P3.sideSolid(S, W))) });
   // then the rest on one plate; if some were already downloaded, only the new ones
   const todo = others.filter((n) => bodySig(state.printed.pieces[n]) !== sig(n)), names = todo.length ? todo : others;
   if (names.length) out.push({ name: "2_other-pieces.stl", what: `When the test piece is right: the ${names.length === others.length ? `${names.length} other pieces` : `${names.length} new or changed`}, ${list(names)}`,
@@ -823,7 +824,7 @@ function printFiles() {
   const colors = spare(used.flatMap((p) => p.sides.map((x) => x[3])));
   for (const c of new Set(colors)) {
     const n = colors.filter((x) => x === c).length;
-    out.push({ name: `3_sides-${c}.stl`, what: `${n} ${c} sides to glue in (one is a spare)`, sig: `sides ${n} ${P3.PLAY} ${S}`, tris: () => P3.plate(Array(n).fill(P3.sideSolid(S)), 90) });
+    out.push({ name: `3_sides-${c}.stl`, what: `${n} ${c} edges to glue on (one is a spare)`, sig: `L sides ${n} ${S} ${W}`, tris: () => P3.plate(Array(n).fill(P3.sideSolid(S, W)), 90) });
   }
   return out;
 }
@@ -831,13 +832,13 @@ function printFiles() {
 /** What is already downloaded, and what changed since. */
 function printState(f) {
   if (state.printed.files[f.name] === f.sig) return ["ok", "Downloaded"];
-  if (f.pieces?.every((n) => bodySig(state.printed.pieces[n]) === bodySig(P3.signature(solidPiece(n), state.cell_mm)))) return ["ok", "Same pieces as before: nothing to print again"];
+  if (f.pieces?.every((n) => bodySig(state.printed.pieces[n]) === bodySig(P3.signature(solidPiece(n), state.cell_mm, state.side_mm)))) return ["ok", "Same pieces as before: nothing to print again"];
   return ["new", state.printed.files[f.name] ? "Changed: print again" : "To print"];
 }
 function markPrinted(files) {
   for (const f of files) {
     state.printed.files[f.name] = f.sig;
-    for (const n of f.pieces || []) state.printed.pieces[n] = P3.signature(solidPiece(n), state.cell_mm);
+    for (const n of f.pieces || []) state.printed.pieces[n] = P3.signature(solidPiece(n), state.cell_mm, state.side_mm);
   }
   save(); listPrints();
 }
@@ -860,7 +861,7 @@ function listPrints() {
 function drawPieces(keepCamera) {
   const day = $("view-day").value, names = day === "all" ? state.pieces.j0 : newPieces().find((d) => d.id === day).names;
   try {
-    V3.showPieces($("view3d"), names.map((n) => P3.pieceSolids(solidPiece(n), state.cell_mm)), { apart: $("view-apart").checked, keepCamera });
+    V3.showPieces($("view3d"), names.map((n) => P3.pieceSolids(solidPiece(n), state.cell_mm, state.side_mm)), { apart: $("view-apart").checked, keepCamera });
   } catch (e) {
     $("view3d").replaceChildren(el("p", { class: "hint" }, "This browser cannot show 3D. The STL files below still work."));
     console.warn(e);
@@ -877,13 +878,15 @@ async function renderPieces() {
   const days = newPieces().filter((d) => d.names.length), was = $("view-day").value;
   $("view-day").replaceChildren(el("option", { value: "all" }, "All pieces"), ...days.map((d) => el("option", { value: d.id }, `Envelope ${DAY_CODE(d.id)}`)));
   if (days.some((d) => d.id === was)) $("view-day").value = was;
+  $("side-mm").value = state.side_mm;
   listPrints();
-  const key = JSON.stringify([state.pieces.j0, state.cell_mm]);
+  const key = JSON.stringify([state.pieces.j0, state.cell_mm, state.side_mm]);
   drawPieces(key === shownKey); shownKey = key;
 }
 function wirePieces() {
   $("view-day").onchange = () => drawPieces(false);
   $("view-apart").onchange = () => drawPieces(true);
+  $("side-mm").onchange = (e) => { state.side_mm = Number(e.target.value); save(); renderPieces(); };
   $("print-all").onclick = () => {
     saveBlob("radar-pieces-stl.zip", P3.zip(prints.map((f) => ({ name: f.name, data: P3.stl(f.tris()) })))); markPrinted(prints);
   };

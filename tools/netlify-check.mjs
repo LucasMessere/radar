@@ -14,6 +14,9 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/tile|arcgis|openstreetmap/i.test(m.text()) && !m.location().url.includes("/api/link")) errors.push(m.text()); });
 
+// before the first transmission there is only the countdown (see gate-check.mjs): pretend it is one hour later
+const LATER = { time: new Date(2027, 0, 7, 13) };
+await page.clock.install(LATER);
 await page.goto(base + "?test=1");
 await page.click("#boot-go", { timeout: 20000 });
 await page.waitForTimeout(1500);
@@ -38,6 +41,7 @@ const missing = {
 // the phone: countdown in hours, button greyed until the last piece arrives; ?device= is ignored
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 phone.on("pageerror", (e) => errors.push("phone: " + e));
+await phone.clock.install(LATER);
 await phone.goto(base + "?device=tablet");
 await phone.click("#boot-go", { timeout: 20000 });
 await phone.waitForSelector("text=Entrer la clé");

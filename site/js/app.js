@@ -13,6 +13,7 @@ import { dist } from "./geo.js";
 import { matchesWords } from "./words.js";
 import { encodeTrace, decodeTrace } from "./trace.js";
 import { openLink, send, receive } from "./link.js";
+import { showGate } from "./gate.js";
 
 const $ = (id) => document.getElementById(id);
 // OWNER_TOOLS: test modes (?test=...) and the hidden door to the settings page.
@@ -25,6 +26,9 @@ const TEST = TEST_NAME !== null;
 const TEST_FILE = ["rehearsal", "preview"].includes(TEST_NAME) ? TEST_NAME : "test";
 const PREVIEW_KEY = "radar.preview.game";
 const DATA_URL = TEST ? `data/game.${TEST_FILE}.enc.json` : "data/game.enc.json";
+// Until then the site only shows a countdown, whether the game is online yet or not (local time).
+// A game that is online brings its own opening time, which should be the same.
+const START = "2027-01-07T12:00";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const WIDE = matchMedia("(min-width: 768px)"); // PC / iPad: side panel instead of bottom sheet
 // Phone or tablet. The phone never solves anything: it shows the countdown to the last piece,
@@ -1169,12 +1173,13 @@ function openMenu() {
 
 /** Hidden door to the owner's settings page: press and hold the "Radar" title for 3 seconds. */
 function wireSecret() {
-  const t = document.querySelector(".hud__name");
   let timer = null;
   const stop = () => clearTimeout(timer);
-  t.addEventListener("pointerdown", () => { stop(); timer = setTimeout(() => { location.href = "settings.html"; }, 3000); });
-  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) t.addEventListener(ev, stop);
-  t.addEventListener("contextmenu", (e) => e.preventDefault());
+  for (const t of document.querySelectorAll(".hud__name, .gate__name")) {
+    t.addEventListener("pointerdown", () => { stop(); timer = setTimeout(() => { location.href = "settings.html"; }, 3000); });
+    for (const ev of ["pointerup", "pointerleave", "pointercancel"]) t.addEventListener(ev, stop);
+    t.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
 }
 
 function wireMenu() {
@@ -1267,7 +1272,11 @@ async function main() {
     if (TEST_FILE === "preview") game = JSON.parse(localStorage.getItem(PREVIEW_KEY));
     else game = await (await fetch(DATA_URL, { cache: "no-cache" })).json();
     if (!game?.days) throw new Error("no game");
-  } catch {
+  } catch { game = null; }
+  // too early: only the countdown. At the hour, the page reloads itself and so gets the newest site and game
+  const first = !game ? (TEST ? 0 : openTime(START)) : game.date_lock ? openTime(game.days[0].date) : 0;
+  if (Date.now() < first) { showGate(first, { colors: cssColors(), reduced, onOpen: () => location.reload() }); return; }
+  if (!game) {
     $("hud-status").textContent = "Liaison perdue";
     setSheet("Liaison perdue", [el("p", {}, "Le radar n'a pas reçu ses données. Vérifie la connexion, puis réessaie."),
       el("button", { class: "btn btn--big", onclick: () => location.reload() }, "Réessayer")]);

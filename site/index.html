@@ -40,6 +40,19 @@
   <div class="sheet__body" id="sheet-body"></div>
 </section>
 
+<main class="screen gate" id="gate" hidden>
+  <header class="gate__top"><span class="gate__name">Radar</span><span>En veille</span></header>
+  <canvas class="gate__scope" id="gate-scope" aria-hidden="true"></canvas>
+  <div class="gate__text">
+    <h1>Première transmission dans</h1>
+    <div class="gate__clock" role="timer" aria-labelledby="gate-when">
+      <span><b id="gate-d"></b> j</span><span><b id="gate-h"></b> h</span><span><b id="gate-m"></b> min</span><span><b id="gate-s"></b> s</span>
+    </div>
+    <p class="gate__when" id="gate-when"></p>
+    <p>Rien à faire d'ici là. Le radar s'allumera ici, à l'heure dite.</p>
+  </div>
+</main>
+
 <div class="screen" id="boot" hidden role="dialog" aria-modal="true" aria-label="Démarrage du radar">
   <pre class="log" id="boot-log"></pre>
   <button class="btn" id="boot-go" hidden>Allumer le radar</button>

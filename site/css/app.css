@@ -235,6 +235,34 @@ label.lbl { display: block; margin: 10px 0 4px; }
 @media (max-width: 380px) { .key-out span { font-size: 32px; } }
 @media (min-width: 768px) { .key-out span { font-size: 56px; } .coords { font-size: 44px; } }
 
+/* the front page before the first transmission: scope, then the time left (".screen.gate" wins over the general .screen sizes) */
+.screen.gate { z-index: 950; align-items: center; justify-content: space-between; gap: 12px; overflow-y: auto;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 18px) calc(env(safe-area-inset-left) + 18px); }
+.screen.gate > * { flex: none; width: 100%; }
+.gate__top { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.gate__name { font-size: 1.2em; letter-spacing: .04em; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.screen.gate > .gate__scope { width: min(100%, 100vh - 330px); aspect-ratio: 1; image-rendering: pixelated; image-rendering: crisp-edges; }
+.screen.gate > .gate__text { max-width: 460px; }
+.screen.gate h1 { font-size: min(28px, 7.2vw); margin: 0; }
+.gate__clock { display: flex; justify-content: space-between; margin: 4px 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gate__clock b { font-weight: normal; font-size: clamp(40px, 15vw, 76px); line-height: .95; }
+.gate p { margin: 0 0 4px; max-width: 36ch; }
+.gate .gate__when { color: var(--signal); font-size: 1.27em; }
+@media (min-width: 768px) {
+  .screen.gate > .gate__scope { width: min(100%, 100vh - 400px); }
+  .screen.gate > .gate__text { max-width: 620px; }
+  .screen.gate h1 { font-size: 40px; }
+  .gate__clock b { font-size: 100px; }
+}
+/* wider than tall: the scope on the left, the text on the right */
+@media (min-aspect-ratio: 1/1) and (min-width: 560px) {
+  .screen.gate { display: grid; grid-template: auto 1fr / 1fr 1fr; align-items: center; justify-items: center; column-gap: 5vw; }
+  .gate__top { grid-column: 1 / -1; }
+  .screen.gate > .gate__scope { width: min(100%, 100vh - 100px); }
+  .screen.gate h1 { font-size: min(3.3vw, 46px); }
+  .gate__clock b { font-size: clamp(40px, 7.2vw, 100px); }
+}
+
 /* menu */
 dialog.menu {
   border: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink);

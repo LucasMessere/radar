@@ -11,6 +11,10 @@ library and the encrypted game. Left out: the settings page, the puzzle generato
 games, the test modes (?test=...) and the hidden door to the settings page.
 Then drag the folder onto Netlify (Sites > your site > Deploys > "drag and drop").
 
+Before the game is ready (only the countdown to the first transmission, no game inside):
+    .venv\\Scripts\\python tools\\make_netlify.py --waiting
+She sees exactly the same page later, when the folder with the game replaces it on the same address. Output: output/netlify-waiting.
+
 Rehearsal (the owner tests the REAL game before her, on their own devices):
     .venv\\Scripts\\python tools\\make_netlify.py <exported-game.json> --rehearsal [--start 20:00] [--every 20m]
 
@@ -34,7 +38,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent
 SITE = SRC / "site"
-GAME_JS = ["app.js", "audio.js", "crypto.js", "dither.js", "geo.js", "link.js", "radar.js", "radius.js", "search.js", "state.js", "trace.js", "words.js"]
+GAME_JS = ["app.js", "audio.js", "crypto.js", "dither.js", "gate.js", "geo.js", "link.js", "radar.js", "radius.js", "search.js", "state.js", "trace.js", "words.js"]
 COPY = ["index.html", "manifest.webmanifest", "sw.js", "icons/icon-192.png", "icons/icon-512.png",
         "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "css/app.css", "css/theme.css", "fonts/VT323-subset.woff2", "fonts/VT323-Regular.ttf",
         "fonts/OFL-VT323.txt", "vendor/leaflet.js", "vendor/leaflet.css", "vendor/geographiclib-geodesic.min.js",
@@ -138,23 +142,28 @@ def rehearse(game: dict, start: datetime, every: timedelta) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("game", type=Path, help="exported game (settings page) or game.enc.json")
+    ap.add_argument("game", type=Path, nargs="?", help="exported game (settings page) or game.enc.json")
     ap.add_argument("--out", type=Path, help="output folder (default output/netlify, or output/netlify-rehearsal)")
     ap.add_argument("--allow-test", action="store_true", help="(for tests only) accept a test game")
+    ap.add_argument("--waiting", action="store_true", help="countdown only: no game in the folder")
     ap.add_argument("--rehearsal", action="store_true", help="quick schedule for the owner's dress rehearsal")
     ap.add_argument("--start", help="rehearsal: first envelope, HH:MM or YYYY-MM-DD HH:MM (default: now)")
     ap.add_argument("--every", default="0", help="rehearsal: time between envelopes, e.g. 20m (default 0: all open)")
     a = ap.parse_args()
 
-    game, export = load_game(a.game)
-    if not a.allow_test:
+    if a.waiting == bool(a.game):
+        fail("give the exported game, or --waiting for the countdown alone (not both).")
+    game, export = (None, None) if a.waiting else load_game(a.game)
+    if game and not a.allow_test:
         check_game(game)
+    if a.waiting and a.rehearsal:
+        fail("--waiting has no game to rehearse.")
     if a.rehearsal:
         rehearse(game, parse_start(a.start), parse_every(a.every))
     elif a.start:
         fail("--start only works with --rehearsal.")
 
-    out = a.out or SRC / "output" / ("netlify-rehearsal" if a.rehearsal else "netlify")
+    out = a.out or SRC / "output" / ("netlify-waiting" if a.waiting else "netlify-rehearsal" if a.rehearsal else "netlify")
     if out.exists():
         shutil.rmtree(out)
     for rel in COPY:
@@ -167,14 +176,21 @@ def main() -> None:
         fail("could not switch off the owner tools in app.js.")
     (out / "js/app.js").write_text(app.replace(SWITCH_ON, SWITCH_OFF), encoding="utf-8")
 
-    (out / "data").mkdir()
-    (out / "data/game.enc.json").write_text(json.dumps(game, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    start = re.search(r'const START = "([^"]+)"', app).group(1)
+    if game:
+        (out / "data").mkdir()
+        (out / "data/game.enc.json").write_text(json.dumps(game, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        opens = f'{game["days"][0].get("date")}T{game.get("unlock_hour") or 0:02}:00'
+        if not a.rehearsal and opens != start:
+            print(f"WARNING: the game opens at {opens}, but the countdown she already sees says {start}. "
+                  "Change the first day or the hour on the settings page, or START in app.js.")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
 
     # Safety scan: nothing private may be readable in the folder.
     texts = {p: norm(p.read_text(encoding="utf-8", errors="ignore")) for p in out.rglob("*")
              if p.is_file() and p.suffix in {".html", ".js", ".css", ".txt", ".webmanifest"}}
-    texts[out / "data/game.enc.json"] = norm(" ".join(readable(game)))
+    if game:
+        texts[out / "data/game.enc.json"] = norm(" ".join(readable(game)))
     # A word already in the website's own code (e.g. "maison" in a French sentence) reveals nothing.
     def original(p: Path) -> str:
         src = SITE / p.relative_to(out)
@@ -191,7 +207,9 @@ def main() -> None:
     n = sum(1 for p in out.rglob("*") if p.is_file())
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1024
     print(f"Ready: {out} ({n} files, {size:.0f} KB). Safety scan passed.")
-    if a.rehearsal:
+    if a.waiting:
+        print(f"Countdown only, until {start}. Drag it onto her Netlify site; the folder with the game replaces it later.")
+    elif a.rehearsal:
         print("REHEARSAL copy: drag it onto a SEPARATE Netlify site, never her real address.")
     else:
         print("Next: drag this folder onto Netlify (your site > Deploys > drag and drop).")

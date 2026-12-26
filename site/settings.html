@@ -128,12 +128,14 @@
 
   <!-- 4 PIECES -->
   <section class="tab" id="tab-pieces" hidden>
-    <p class="lead">The pieces to print on your 3D printer. The icons are printed with the piece. Only the coloured sides are printed apart, then glued into their slots. Add or remove pieces in step 3 and this page follows.</p>
+    <p class="lead">The pieces to print on your 3D printer. The icons are printed with the piece. Only the coloured edges are printed apart: simple L-shaped strips, glued over the edge of the piece. Add or remove pieces in step 3 and this page follows.</p>
     <p class="hint" id="pieces-msg" role="status"></p>
     <div class="row">
       <label class="lbl lbl--inline" for="view-day">Show</label>
       <select id="view-day"></select>
-      <label class="check"><input type="checkbox" id="view-apart"> Lift the coloured sides</label>
+      <label class="check"><input type="checkbox" id="view-apart"> Lift the coloured edges</label>
+      <label class="lbl lbl--inline" for="side-mm">Width of the coloured edge</label>
+      <select id="side-mm"><option value="3">3 mm</option><option value="4">4 mm</option><option value="5">5 mm</option><option value="6">6 mm</option></select>
     </div>
     <div class="view3d" id="view3d"></div>
     <p class="hint">Drag to turn, pinch or use the wheel to zoom.</p>
@@ -144,11 +146,11 @@
     <details>
       <summary>How to print and glue</summary>
       <ol>
-        <li>Print the test piece first. It is a real piece of the game: keep it if it is right. Print the test edges too, in any colour: 3 sizes, told apart by their notches (1, 2 or 3). Put them in with the side that lay on the printer plate downwards. Tell me which one drops in without force and without wobbling, before you print the coloured sides. Then print the other pieces in one go.</li>
+        <li>Print the test piece and its edges first (edges in any colour). It is a real piece of the game: keep it if it is right. Then print the other pieces in one go.</li>
         <li>Lay everything flat, without supports. Layers of 0.2 mm, normal 0.4 mm nozzle, printed at 100 %.</li>
         <li>For the two-colour look, change the filament at a height of 3 mm (your slicer calls it “pause” or “change filament at layer”): light below, dark blue above (drawing and icon). In one colour, the drawing still shows as a relief.</li>
-        <li>Print each side file in its own colour.</li>
-        <li>Put a small drop of glue in each slot and press the side in. The top ends level with the drawing.</li>
+        <li>Print each edge file in its own colour. The strips lie on their visible face, the small wall pointing up: keep them that way.</li>
+        <li>Where a coloured edge goes, the piece is set back a little and has no drawing. Put a little glue there, lay the strip over the edge like a corner (wide part on top, small wall down the outside), and centre it. Nothing has to fit: there is spare room at both ends. Keep the wall above the table, so the piece lies flat.</li>
         <li>The number under each piece tells you its envelope: P1, P2 and P3 go in the first one (J-6), then one a day, from P4 on J-5 to P9 on J-0.</li>
       </ol>
     </details>
