@@ -92,7 +92,7 @@ address. Delete that site afterwards.
 
 `.venv\Scripts\python tools\make_grids_svg.py <the exported file>` writes `output\grids-svg\`: for each
 day `J-6_grid.svg` (what she gets) and `J-6_solution.svg` (pieces placed, the 10 visible squares
-in red), at actual size (20 mm squares), one named group per kind of thing; plus `pieces.svg` and
+in red), at actual size (squares as chosen on the settings page, 16 mm by default), one named group per kind of thing; plus `pieces.svg` and
 `answers.txt` (visible squares, icon labels, rules of the day, where each piece goes, holder size). Private: they
 hold the answers.
 
