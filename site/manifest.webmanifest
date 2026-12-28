@@ -1,6 +1,6 @@
 {
-  "name": "Radar",
-  "short_name": "Radar",
+  "name": "Communication cryptée",
+  "short_name": "Décodeur",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

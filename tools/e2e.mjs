@@ -137,7 +137,7 @@ const ctx2 = await browser.newContext({ viewport: { width: vw, height: vh } });
 const p2 = await ctx2.newPage();
 p2.on("pageerror", (e) => errors.push("fresh browser: " + e));
 await p2.goto(page.url());
-await p2.click("text=Allumer le radar");
+await p2.click("text=Lancer le décodeur");
 await p2.waitForTimeout(1500);
 await p2.click("#menu-btn");
 await p2.fill("#resume-in", resumeCode.slice(0, 1) + (resumeCode[1] === "A" ? "B" : "A") + resumeCode.slice(2));

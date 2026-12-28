@@ -1,7 +1,7 @@
 // Checks a folder built by tools/make_netlify.py with the REAL (date-locked) game, served locally.
 // Usage: node tools/netlify-check.mjs <baseUrl> [screenshot.png]
 // It checks: the page starts without errors, test modes are ignored (?test=1 shows no "Test" tag,
-// no answers in the menu), holding the "Radar" title does not open the settings page,
+// no answers in the menu), holding the "Décodeur" title does not open the settings page,
 // days are sealed until their date with the same hour clock as the phone and no date shown (tablet), the phone shows only the countdown with a greyed
 // "Entrer la clé" button, and the settings page / test game are not in the folder.
 import { chromium } from "playwright-core";

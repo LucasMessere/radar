@@ -1171,7 +1171,7 @@ function openMenu() {
   $("menu").showModal();
 }
 
-/** Hidden door to the owner's settings page: press and hold the "Radar" title for 3 seconds. */
+/** Hidden door to the owner's settings page: press and hold the "Décodeur" title for 3 seconds. */
 function wireSecret() {
   let timer = null;
   const stop = () => clearTimeout(timer);
@@ -1244,7 +1244,7 @@ async function boot() {
   if (store.data.booted || reduced) return;
   const scr = $("boot"), log = $("boot-log");
   showScreen("boot", true);
-  const lines = ["RADAR 1.0", "initialisation du récepteur…", "calibrage des antennes… ok",
+  const lines = ["DÉCODEUR 1.0", "initialisation du récepteur…", "calibrage des antennes… ok",
                  "7 transmissions annoncées", "écoute des fréquences…"];
   for (const l of lines) {
     log.append(el("div", {}, `> ${l}`));
@@ -1278,7 +1278,7 @@ async function main() {
   if (Date.now() < first) { showGate(first, { colors: cssColors(), reduced, onOpen: () => location.reload() }); return; }
   if (!game) {
     $("hud-status").textContent = "Liaison perdue";
-    setSheet("Liaison perdue", [el("p", {}, "Le radar n'a pas reçu ses données. Vérifie la connexion, puis réessaie."),
+    setSheet("Liaison perdue", [el("p", {}, "Le décodeur n'a pas reçu ses données. Vérifie la connexion, puis réessaie."),
       el("button", { class: "btn btn--big", onclick: () => location.reload() }, "Réessayer")]);
     return;
   }

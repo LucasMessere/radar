@@ -140,7 +140,7 @@ await pv.fill("#place", "La Gare !");
 await pv.click("text=Chercher");
 await pv.waitForTimeout(2500);
 const wordFound = await pv.evaluate(() => JSON.parse(localStorage.getItem("radar.preview.v1")).found[0]);
-// hidden door: hold the "Radar" title 3 seconds
+// hidden door: hold the "Décodeur" title 3 seconds
 const t = pv.locator(".hud__name");
 await t.hover();
 await pv.mouse.down();
