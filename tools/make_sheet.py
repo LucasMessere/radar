@@ -1,10 +1,10 @@
-"""The A5 instruction sheet she receives before the game: QR code of her website + how the transmissions work.
+"""The A5 instruction sheet she receives before the game: QR code of her website + when the transmissions arrive.
 
 Usage (from the src folder):
     .venv\\Scripts\\python tools\\make_sheet.py <address of her site, e.g. radar.example.com>
 
 Writes output/sheet/consignes.pdf (white background: print it on white or cream paper, at 100 %) and
-consignes-cream.pdf (cream background, for a print shop), plus a picture of each. The words are in RULES below.
+consignes-cream.pdf (cream background, for a print shop), plus a picture of each. The words are in TITLE, FIRST and LINES below.
 """
 import base64
 import io
@@ -21,13 +21,9 @@ SRC = Path(__file__).resolve().parent.parent
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 INK, CREAM, RED = "#1b1f3a", "#e9e1cc", "#d7263d"
 BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-RULES = [
-    ("Mise en veille", "Scanne le code. Un compte à rebours s'affiche : le radar est prêt, il attend."),
-    ("Première transmission", "<em>Jeudi 7 janvier, à 12 h.</em> Le radar s'allume tout seul."),
-    ("Ensuite", "Une nouvelle transmission chaque jour, à la même heure : <em>12 h.</em>"),
-    ("Réception", "Chaque transmission arrive dans une enveloppe scellée. Le radar sert à la déchiffrer."),
-    ("Matériel", "Déchiffre toujours sur la même tablette. Garde ton téléphone : il servira plus tard."),
-]
+TITLE = "Communication cryptée"
+FIRST = "7 janvier, 12 h"
+LINES = ["<b>Première transmission.</b>", "Puis une par jour, à la même heure.", "Toujours sous pli scellé."]
 
 
 def qr(text: str) -> list[list[bool]]:
@@ -77,27 +73,23 @@ def page(address: str, paper: str) -> str:
     font = base64.b64encode((SRC / "site/fonts/VT323-Regular.ttf").read_bytes()).decode()
     side, size = 92, 40                                      # mm: radar, QR code
     hole = (size / 2 + size / n * 4) / (side / 2)            # 4 empty modules around the code, as the norm asks
-    fr = lambda t: t.replace(" :", "\u00a0:").replace("12 h", "12\u00a0h").replace("7 janvier", "7\u00a0janvier")
-    rules = "".join(f"<dt>{fr(a)}</dt><dd>{fr(b)}</dd>" for a, b in RULES)
-    return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><title>Radar</title><style>
+    lines = "".join(f"<p>{t}</p>" for t in LINES)
+    return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><title>{TITLE}</title><style>
 @font-face {{ font-family: VT323; src: url(data:font/ttf;base64,{font}); }}
 @page {{ size: 148mm 210mm; margin: 0; }}
 * {{ box-sizing: border-box; margin: 0; -webkit-print-color-adjust: exact; }}
-body {{ width: 148mm; height: 209.5mm; padding: 9mm 11mm 8mm; background: {paper}; color: {INK}; font: 5.2mm/1.08 VT323; display: flex; flex-direction: column; overflow: hidden; }}
+body {{ width: 148mm; height: 209.5mm; padding: 14mm 11mm 8mm; background: {paper}; color: {INK}; font: 5.2mm/1.08 VT323; display: flex; flex-direction: column; overflow: hidden; }}
 html {{ background: {paper}; height: 209.5mm; overflow: hidden; }}
-header {{ display: flex; justify-content: space-between; align-items: baseline; border-bottom: .6mm solid; padding-bottom: 1.5mm; }}
-h1 {{ font-size: 11mm; line-height: .8; font-weight: normal; letter-spacing: .04em; }}
-.scope {{ position: relative; width: {side}mm; height: {side}mm; margin: 5mm auto 3mm; }}
+h1 {{ font-size: 12mm; line-height: .8; font-weight: normal; letter-spacing: .02em; text-align: center; border-bottom: .6mm solid; padding-bottom: 4mm; }}
+.scope {{ position: relative; width: {side}mm; height: {side}mm; margin: 11mm auto; flex: none; }}
 .scope img {{ width: 100%; height: 100%; image-rendering: pixelated; }}
 .scope svg {{ position: absolute; left: {(side - size) / 2}mm; top: {(side - size) / 2}mm; width: {size}mm; height: {size}mm; }}
-.url {{ text-align: center; font-size: 7mm; margin-bottom: 4mm; }}
-dl {{ display: grid; grid-template-columns: 35mm 1fr; border-top: .6mm solid; flex: 1; align-content: space-between; padding-top: 2.2mm; }}
-dt, dd {{ padding: 0 0 1.4mm; }}
-dt {{ color: {RED}; }}
-em {{ font-style: normal; background: {INK}; color: {paper}; padding: 0 1mm; white-space: nowrap; }}
-</style><header><h1>Radar</h1><span>Consignes de réception</span></header>
+.when {{ flex: 1; border-top: .6mm solid; padding-top: 10mm; text-align: center; font-size: 7mm; line-height: 1.2; }}
+.when em {{ display: inline-block; font-style: normal; font-size: 13mm; line-height: 1; background: {INK}; color: {paper}; padding: .5mm 4mm 1mm; margin-bottom: 4mm; white-space: nowrap; }}
+.when b {{ font-weight: normal; color: {RED}; }}
+</style><h1>{TITLE}</h1>
 <div class="scope"><img src="{scope(200, hole)}" alt=""><svg viewBox="0 0 {n} {n}" shape-rendering="crispEdges"><path fill="{INK}" d="{dots}"/></svg></div>
-<p class="url">{address}</p><dl>{rules}</dl></html>"""
+<div class="when"><em>{FIRST}</em>{lines}</div></html>"""
 
 
 def main() -> None:
