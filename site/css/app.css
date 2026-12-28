@@ -241,15 +241,27 @@ label.lbl { display: block; margin: 10px 0 4px; }
 .screen.gate > * { flex: none; width: 100%; }
 .gate__top { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
 .gate__name { font-size: 1.2em; letter-spacing: .04em; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-.screen.gate > .gate__scope { width: min(100%, 100vh - 330px); aspect-ratio: 1; image-rendering: pixelated; image-rendering: crisp-edges; }
+.screen.gate > .gate__scope { width: min(100%, 100vh - 450px); aspect-ratio: 1; image-rendering: pixelated; image-rendering: crisp-edges; }
 .screen.gate > .gate__text { max-width: 460px; }
 .screen.gate h1 { font-size: min(28px, 7.2vw); margin: 0; }
 .gate__clock { display: flex; justify-content: space-between; margin: 4px 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gate__clock b { font-weight: normal; font-size: clamp(40px, 15vw, 76px); line-height: .95; }
 .gate p { margin: 0 0 4px; max-width: 36ch; }
 .gate .gate__when { color: var(--signal); font-size: 1.27em; }
+.gate__need { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ink); }
+.gate__need .btn { margin-top: 4px; min-height: 44px; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; position: relative; padding: 8px 0 8px 40px; }
+.steps li + li { border-top: 1px dashed var(--ink); }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 8px; width: 28px; line-height: 28px; text-align: center; background: var(--ink); color: var(--paper); }
+.steps b { font-weight: normal; color: var(--signal); }
+.steps .nowrap { white-space: nowrap; }
+.gate .gate__need p { max-width: none; }
+.steps svg { vertical-align: -5px; margin-left: 4px; }
+.steps small { display: block; font-size: .85em; }
+.menu .steps__end { margin: 10px 0 14px; padding-top: 10px; border-top: 1px dashed var(--ink); }
 @media (min-width: 768px) {
-  .screen.gate > .gate__scope { width: min(100%, 100vh - 400px); }
+  .screen.gate > .gate__scope { width: min(100%, 100vh - 530px); }
   .screen.gate > .gate__text { max-width: 620px; }
   .screen.gate h1 { font-size: 40px; }
   .gate__clock b { font-size: 100px; }

@@ -1161,6 +1161,20 @@ function setupInstall() {
     : "Dans le menu du navigateur (⋮) : « Ajouter à l'écran d'accueil » ou « Installer l'application ».";
 }
 
+/** Countdown page: she needs her iPad from the first day on, with the site on its home screen. */
+function setupGate(first) {
+  const day = new Date(first).toLocaleDateString("fr-BE", { day: "numeric", month: "long" }).replace(" ", "\u00a0");
+  $("gate-need").textContent = STANDALONE && !PHONE ? `Décodeur installé. À partir du ${day}, garde cet iPad à portée de main.`
+    : `À partir du ${day}, il te faudra ton iPad. Installe-y le décodeur.`;
+  $("gate-install").hidden = STANDALONE;
+  $("how-ios").hidden = !IOS; $("how-other").hidden = IOS;
+  $("gate-install").onclick = async () => {
+    if (!installEvt) { $("how").showModal(); return; }
+    const evt = installEvt; installEvt = null;          // Android: the phone's own question, once
+    evt.prompt();
+  };
+}
+
 function openMenu() {
   setupInstall();
   $("sound-btn").textContent = sound.on ? "Son : activé" : "Son : coupé";
@@ -1275,7 +1289,7 @@ async function main() {
   } catch { game = null; }
   // too early: only the countdown. At the hour, the page reloads itself and so gets the newest site and game
   const first = !game ? (TEST ? 0 : openTime(START)) : game.date_lock ? openTime(game.days[0].date) : 0;
-  if (Date.now() < first) { showGate(first, { colors: cssColors(), reduced, onOpen: () => location.reload() }); return; }
+  if (Date.now() < first) { setupGate(first); showGate(first, { colors: cssColors(), reduced, onOpen: () => location.reload() }); return; }
   if (!game) {
     $("hud-status").textContent = "Liaison perdue";
     setSheet("Liaison perdue", [el("p", {}, "Le décodeur n'a pas reçu ses données. Vérifie la connexion, puis réessaie."),

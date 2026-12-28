@@ -47,6 +47,23 @@ const calm = await open(waiting, new Date(START - 90000), sizes.phone, { reduced
 await calm.waitForSelector("#gate:not([hidden])");
 const a = await calm.innerText(".gate__clock"); await calm.waitForTimeout(2500);
 checks.calmTicks = a !== await calm.innerText(".gate__clock");
+// how to put it on the home screen: iPhone and iPad steps, everything visible; once installed on the iPad, no button
+const ua = (d) => `Mozilla/5.0 (${d}; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1`;
+for (const [name, d, size] of [["Iphone", "iPhone", sizes.phone], ["IphoneSmall", "iPhone", [375, 667]], ["Ipad", "iPad", sizes.ipad]]) {
+  const page = await open(waiting, new Date(2026, 11, 28, 9, 30, 0), size, { userAgent: ua(d), screen: { width: size[0], height: size[1] } });
+  await page.click("#gate-install");
+  checks[`steps${name}`] = await page.evaluate(() => { const h = document.getElementById("how"), r = h.getBoundingClientRect();
+    return h.open && !document.getElementById("how-ios").hidden && document.getElementById("how-other").hidden && r.top >= 0 && r.bottom <= innerHeight && h.scrollHeight <= h.clientHeight + 1; });
+  await page.screenshot({ path: `${out}/steps-${name}.png` });
+  await page.click("#how button"); checks[`closes${name}`] = await page.isHidden("#how");
+  await page.close();
+}
+const inst = await browser.newPage({ viewport: { width: 1180, height: 820 }, screen: { width: 1180, height: 820 }, userAgent: ua("iPad") });
+await inst.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+await inst.clock.install({ time: new Date(2026, 11, 28, 9, 30, 0) }); await inst.goto(waiting);
+await inst.waitForSelector("#gate:not([hidden])");
+checks.installed = (await inst.isHidden("#gate-install")) && (await inst.innerText("#gate-need")).startsWith("Décodeur installé");
+await inst.screenshot({ path: `${out}/installed.png` });
 await browser.close();
 const ok = !errors.length && Object.values(checks).every((v) => v === true);
 console.log(JSON.stringify({ ok, errors, ...checks }, null, 1));
