@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -180,7 +181,17 @@ def grid_svgs(day: dict, lib: dict) -> tuple[str, str]:
     return grid, sol
 
 
-def a5_svg(day: dict, grid: str) -> str:
+def day_rules(day: dict) -> list[tuple[str, dict]]:
+    """The rules of the day (not the icon labels): [(full sentence, {art, text} or None)]."""
+    labels = day.get("labels") or {}
+    rules = [c for c in day["constraints"] if not (c["type"] in ("col_has", "row_has") and labels.get(str(c.get("col") or c.get("row"))) == c["symbol"])]
+    out = subprocess.run(["node", str(SRC / "tools/rule-pictos.mjs")], input=json.dumps(rules), capture_output=True, text=True, encoding="utf-8")
+    if out.returncode or len(rules) != len(day["rules_fr"]):
+        fail(f"{code(day)}: could not draw the rules. {out.stderr[-300:]}")
+    return list(zip(day["rules_fr"], json.loads(out.stdout)))
+
+
+def a5_svg(day: dict, grid: str, hole_note: bool = False) -> str:
     """A5 portrait sheet: nothing under the clip, the grid, the rules of the day below it (the icon labels go on the board).
     A tall and narrow grid keeps its rules at the left."""
     gw, gh = day["cols"] * CELL, day["rows"] * CELL
@@ -198,13 +209,25 @@ def a5_svg(day: dict, grid: str) -> str:
     inner = re.sub(r"^.*?</title>|</svg>\s*$", "", grid, flags=re.S)
     size, lines, y = 6.0, [], y0 + (gh + 10 if below else 5)
     chars = max(8, int(room / (size * 0.4)))
-    rules = day.get("rules_fr") or []
-    for rule in rules:
+    rules = day_rules(day) if below else [(r, None) for r in day.get("rules_fr") or []]
+    if below:
+        y = y0 + gh + 6
+    for rule, short in rules:
         color = INK
+        if short:                       # a drawing (18 x 9 units) and a few words
+            lines.append(f'<g class="rule"><g transform="translate({x0:.2f} {y:.2f}) scale(.88)" font-family="VT323">{short["art"]}</g>'
+                         f'<text x="{x0 + 21:.2f}" y="{y + 6:.2f}" font-family="VT323" font-size="7" fill="{color}">{escape(short["text"])}</text></g>')
+            y += 9.7
+            continue
+        if below:
+            y += 5
         for line in textwrap.wrap(rule, chars):
             lines.append(f'<text x="{MARGIN}" y="{y:.1f}" font-family="VT323" font-size="{size}" fill="{color}">{escape(line)}</text>')
             y += size * 0.95
         y += 1 if below else 3
+    if hole_note:
+        lines.append(f'<text x="{x0:.2f}" y="{y + 4:.2f}" font-family="VT323" font-size="6" fill="{INK}">Un trou dans la grille compte comme un bord.</text>')
+        y += 6
     if y - size > A5_H - 3:
         print(f"Note: {code(day)}: the list of rules is longer than the sheet, shorten it in Illustrator.")
     names = ['<g id="column-letters-row-numbers">']
@@ -294,11 +317,12 @@ def main() -> None:
     days, lib = load(a.game), piece_library()
     a.out.mkdir(parents=True, exist_ok=True)
     used = []
+    first_edge = next((d for d in days if any("border" in c["type"] for c in d["constraints"])), None)   # say once what an edge is
     for d in days:
         grid, sol = grid_svgs(d, lib)
         (a.out / f"{code(d)}_grid.svg").write_text(grid, encoding="utf-8")
         if d["cols"] * CELL <= A5_W - 4:
-            (a.out / f"{code(d)}_A5.svg").write_text(a5_svg(d, grid), encoding="utf-8")
+            (a.out / f"{code(d)}_A5.svg").write_text(a5_svg(d, grid, d is first_edge), encoding="utf-8")
         (a.out / f"{code(d)}_solution.svg").write_text(sol, encoding="utf-8")
         used += [p for p in d.get("pieces") or [x["piece"] for x in d["solution"]["pieces"]] if p not in used]
     (a.out / "pieces.svg").write_text(pieces_svg(sorted(used, key=lambda n: int(n[1:])), lib), encoding="utf-8")

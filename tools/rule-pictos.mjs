@@ -1,5 +1,8 @@
 // The rules of the day as a small drawing + a few words, instead of a sentence.
+// From Python: node tools/rule-pictos.mjs < rules.json  -> [{art, text}], or null for a rule without a drawing.
 // "1 vert" = at least one green side; "jamais" = none of them. picto(rule) -> SVG (18 x 9 mm), short(rule) -> words.
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { ICONS } from "./icons.mjs";
 import { COLORS, COLOR_FR, SYMBOL_GLYPHS } from "../site/js/puzzle/polyomino.js";
 const INK = "#1b1f3a", Q = 8, E = 2.2;
@@ -9,7 +12,9 @@ const icon = (name, x, y, s) => `<path fill="${INK}" d="${ICONS[name].flatMap((r
 const no = `<path d="M2.6 10L15.4 -1" stroke="#fff" stroke-width="2.6"/><path d="M2.6 10L15.4 -1" stroke="${INK}" stroke-width="1.2"/>`;
 const FLIP = { sides_apart: "sides_meet", side_not_border: "side_border", side_not_visible: "side_visible", not_adjacent: "adjacent" };
 
-export function picto(c) {
+export const drawn = (c) => /^(sides_(meet|apart)|side_(not_)?(border|visible)|(not_)?adjacent|(row|col)_pieces)$/.test(c.type);
+export const picto = (c) => `<svg class="picto" viewBox="0 -1 18 11">${drawing(c)}</svg>`;
+export function drawing(c) {
   const kind = FLIP[c.type] || c.type, L = 1, M = L + Q;
   const art = {
     sides_meet: () => strip(M - E, c.symbol) + strip(M, c.symbol2) + box(L) + box(M),
@@ -19,7 +24,7 @@ export function picto(c) {
     row_pieces: () => count(c.row, c.n), col_pieces: () => count(c.col, c.n),
   }[kind];
   if (!art) throw new Error(`no drawing for the rule ${c.type}`);
-  return `<svg class="picto" viewBox="0 -1 18 11">${art()}${FLIP[c.type] ? no : ""}</svg>`;
+  return art() + (FLIP[c.type] ? no : "");
 }
 /** The name of the row or column, then one small piece for each piece that goes through it. */
 function count(name, n) {
@@ -38,3 +43,6 @@ export function short(c) {
     row_pieces: () => `Ligne ${c.row} : ${c.n} pièce${c.n > 1 ? "s" : ""}`, col_pieces: () => `Colonne ${c.col} : ${c.n} pièce${c.n > 1 ? "s" : ""}`,
   }[c.type]();
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  process.stdout.write(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map((c) => (drawn(c) ? { art: drawing(c), text: short(c) } : null))));
