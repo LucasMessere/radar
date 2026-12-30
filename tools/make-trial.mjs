@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { picto, short } from "./rule-pictos.mjs";
 import { COLORS, parseCellName, parsePiece } from "../site/js/puzzle/polyomino.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), out = `${root}/output/essai`;
@@ -76,6 +77,14 @@ const sheet = (solved, paper) => html(`<svg class="main" viewBox="0 0 148 210">$
 <li>Respecte les règles écrites sous la grille. «&nbsp;Collé&nbsp;»&nbsp;:${glued}</li>
 <li>Une seule solution est possible. Lis alors les cases encore visibles, ligne par ligne.</li></ol></div>`, paper);
 
+// the same sheet with drawings and few words
+const today = day.constraints.filter((c) => !/^(col|row)_has$/.test(c.type));
+const brief = (paper) => html(`<style>.picto{width:22mm;height:13.4mm}.r{display:flex;align-items:center;gap:5mm;margin-bottom:3mm;font-size:8mm}.rules{top:${Y + H + 7}mm}.how{top:${Y + H + 46}mm}li{font-size:7mm;margin-bottom:3.5mm}</style>
+<svg class="main" viewBox="0 0 148 210">${names}<g transform="translate(${X} ${Y})">${grid(false)}</g></svg>
+<div class="rules">${today.map((c) => `<div class="r">${picto(c).replaceAll("#fff", paper)}<span>${short(c)}</span></div>`).join("")}</div>
+<div class="how"><h1>Transmission d'essai</h1><ol><li>Place les 3 pièces, sans les retourner.</li><li>${tri} va dans la ${kind} ${tri}.</li>
+<li>Respecte les ${today.length} règles (1 = au moins 1).</li><li>Lis les cases visibles.</li></ol></div>`, paper);
+
 // spare plan: the pieces on paper
 let px = 7, py = 26, body = "";
 for (const p of pieces) {
@@ -92,7 +101,7 @@ const browser = await chromium.launch({ channel: "msedge", headless: true });
 try {
   await new Promise((r) => setTimeout(r, 1500));
   const page = await browser.newPage({ viewport: { width: 560, height: 794 }, deviceScaleFactor: 2 });
-  for (const [name, h] of [["essai", sheet(false)], ["essai-cream", sheet(false, "#e9e1cc")], ["solution", sheet(true)], ["pieces-papier", paper]]) {
+  for (const [name, h] of [["essai", sheet(false)], ["essai-cream", sheet(false, "#e9e1cc")], ["essai-court", brief("#ffffff")], ["essai-court-cream", brief("#e9e1cc")], ["solution", sheet(true)], ["pieces-papier", paper]]) {
     await page.setContent(h); await page.evaluate(() => document.fonts.ready);
     await page.pdf({ path: `${out}/${name}.pdf`, width: "148mm", height: "210mm", printBackground: true, preferCSSPageSize: true });
     await page.screenshot({ path: `${out}/${name}.png` });
