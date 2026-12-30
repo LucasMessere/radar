@@ -31,9 +31,10 @@ const outline = (cells, w) => { const has = new Set(cells.map(String)), d = [];
   return `<path d="${d.join("")}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-linecap="square"/>`; };
 
 const W = day.cols * S, H = day.rows * S, X = (148 - W) / 2, Y = 37;      // like the real days: nothing under the metal clip, the rules below the grid
+const GAP = 3;                       // the same space between the grid and its letters, and its numbers
 const names = Array.from({ length: day.cols }, (_, c) => { const l = String.fromCharCode(65 + c), x = X + (c + 0.5) * S;
-  return day.labels[l] ? pix(TRI, x - 2, Y - 5.4, 4, RED) : text(l, x, Y - 1.8, 6); }).join("")
-  + Array.from({ length: day.rows }, (_, r) => (day.labels[r + 1] ? pix(TRI, X - 5.6, Y + (r + 0.5) * S - 2, 4, RED) : text(r + 1, X - 1.8, Y + (r + 0.6) * S, 6, INK, "end"))).join("");
+  return day.labels[l] ? pix(TRI, x - 2, Y - GAP - 4, 4, RED) : text(l, x, Y - GAP, 6); }).join("")
+  + Array.from({ length: day.rows }, (_, r) => (day.labels[r + 1] ? pix(TRI, X - GAP - 4, Y + (r + 0.5) * S - 2, 4, RED) : text(r + 1, X - GAP + 0.036 * 6, Y + (r + 0.5) * S + 1.68, 6, INK, "end"))).join("");
 const holes = new Set(day.solution.holes);
 const grid = (solved) => {
   let g = "";

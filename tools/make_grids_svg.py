@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape
 
 SRC = Path(__file__).resolve().parent.parent
 CELL = 16.0                       # mm; the exported game says its own size
-A5_W, A5_H, CLIP, MARGIN, RULES = 148.0, 210.0, 30.0, 5.0, 35.0   # the board; the metal clip covers the top CLIP mm; RULES = height kept for the rules below the grid
+A5_W, A5_H, CLIP, MARGIN, RULES, GAP = 148.0, 210.0, 30.0, 5.0, 35.0, 3.0   # the board; the metal clip covers the top CLIP mm; RULES = height kept for the rules below the grid; GAP = the same space between the grid and its letters, and its numbers
 INK, SIGNAL, PAPER = "#1b1f3a", "#d7263d", "#ffffff"
 TINTS = ["#d2eaf5", "#ffe29a", "#d3e5c5", "#facecd", "#ebe1f1", "#fbdac0", "#dcf0f1", "#f6e7c3",
          "#e1f4d1", "#ffdfeb", "#e5f3ff", "#eedac7"]
@@ -208,10 +208,12 @@ def a5_svg(day: dict, grid: str) -> str:
     if y - size > A5_H - 3:
         print(f"Note: {code(day)}: the list of rules is longer than the sheet, shorten it in Illustrator.")
     names = ['<g id="column-letters-row-numbers">']
+    gap = min(GAP, x0 - 2.5)                              # a very wide grid leaves less room
+    size = min(6, (x0 - gap) / 0.4)
     for c in range(day["cols"]):
-        names.append(f'<text x="{x0 + (c + 0.5) * CELL:.2f}" y="{y0 - 1.8:.2f}" font-family="VT323" font-size="6" text-anchor="middle" fill="{INK}">{chr(65 + c)}</text>')
+        names.append(f'<text x="{x0 + (c + 0.5) * CELL:.2f}" y="{y0 - GAP:.2f}" font-family="VT323" font-size="6" text-anchor="middle" fill="{INK}">{chr(65 + c)}</text>')
     for r in range(day["rows"]):
-        names.append(f'<text x="{x0 - 0.8:.2f}" y="{y0 + (r + 0.6) * CELL:.2f}" font-family="VT323" font-size="{min(6, (x0 - 1) / 0.4):.1f}" text-anchor="end" fill="{INK}">{r + 1}</text>')
+        names.append(f'<text x="{x0 - gap + 0.036 * size:.2f}" y="{y0 + (r + 0.5) * CELL + 0.28 * size:.2f}" font-family="VT323" font-size="{size:.1f}" text-anchor="end" fill="{INK}">{r + 1}</text>')
     dots = []                 # no square here: a dotted patch, like the website's map
     for r in range(day["rows"]):
         for c in range(day["cols"]):
