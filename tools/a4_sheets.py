@@ -1,6 +1,7 @@
 """One A4 PDF from A5 sheets: one per page, centred at actual size, with cut marks and 3 mm of extra cream all around.
 
-Usage (from the src folder): .venv\\Scripts\\python tools\\a4_sheets.py <out.pdf> <a5.pdf> [<a5.pdf> ...]
+Usage (from the src folder): .venv\\Scripts\\python tools\\a4_sheets.py <out.pdf> <a5.pdf | cream> [...]
+"cream" = a plain cream page for the back of the sheet before it (5 mm extra instead of 3, no cut marks: a printer never lines up both sides exactly).
 """
 import io
 import sys
@@ -10,14 +11,18 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.units import mm
 from reportlab.pdfgen.canvas import Canvas
 
-W, H, w, h, BLEED = 210, 297, 148, 210, 3
+W, H, w, h = 210, 297, 148, 210
 x0, y0 = (W - w) / 2, (H - h) / 2
 out, sheets = sys.argv[1], sys.argv[2:]
 buf = io.BytesIO()
 c = Canvas(buf, pagesize=(W * mm, H * mm))
-for _ in sheets:
+for sheet in sheets:
+    BLEED = 5 if sheet == "cream" else 3
     c.setFillColor(HexColor("#e9e1cc"))
     c.rect((x0 - BLEED) * mm, (y0 - BLEED) * mm, (w + 2 * BLEED) * mm, (h + 2 * BLEED) * mm, stroke=0, fill=1)
+    if sheet == "cream":
+        c.showPage()
+        continue
     c.setStrokeColor(HexColor("#000000")); c.setLineWidth(0.4)
     for x in (x0, x0 + w):
         for a, b in ((y0 - 14, y0 - 5), (y0 + h + 5, y0 + h + 14)):
@@ -29,6 +34,8 @@ for _ in sheets:
 c.save()
 doc = pdfium.PdfDocument(buf.getvalue())
 for i, path in enumerate(sheets):
+    if path == "cream":
+        continue
     src = pdfium.PdfDocument(path)
     sw, sh = src[0].get_size()
     obj = src.page_as_xobject(0, doc) if hasattr(src, "page_as_xobject") else src[0].as_xobject(doc)
