@@ -1,0 +1,41 @@
+"""One A4 PDF from A5 sheets: one per page, centred at actual size, with cut marks and 3 mm of extra cream all around.
+
+Usage (from the src folder): .venv\\Scripts\\python tools\\a4_sheets.py <out.pdf> <a5.pdf> [<a5.pdf> ...]
+"""
+import io
+import sys
+
+import pypdfium2 as pdfium
+from reportlab.lib.colors import HexColor
+from reportlab.lib.units import mm
+from reportlab.pdfgen.canvas import Canvas
+
+W, H, w, h, BLEED = 210, 297, 148, 210, 3
+x0, y0 = (W - w) / 2, (H - h) / 2
+out, sheets = sys.argv[1], sys.argv[2:]
+buf = io.BytesIO()
+c = Canvas(buf, pagesize=(W * mm, H * mm))
+for _ in sheets:
+    c.setFillColor(HexColor("#e9e1cc"))
+    c.rect((x0 - BLEED) * mm, (y0 - BLEED) * mm, (w + 2 * BLEED) * mm, (h + 2 * BLEED) * mm, stroke=0, fill=1)
+    c.setStrokeColor(HexColor("#000000")); c.setLineWidth(0.4)
+    for x in (x0, x0 + w):
+        for a, b in ((y0 - 14, y0 - 5), (y0 + h + 5, y0 + h + 14)):
+            c.line(x * mm, a * mm, x * mm, b * mm)
+    for y in (y0, y0 + h):
+        for a, b in ((x0 - 14, x0 - 5), (x0 + w + 5, x0 + w + 14)):
+            c.line(a * mm, y * mm, b * mm, y * mm)
+    c.showPage()
+c.save()
+doc = pdfium.PdfDocument(buf.getvalue())
+for i, path in enumerate(sheets):
+    src = pdfium.PdfDocument(path)
+    sw, sh = src[0].get_size()
+    obj = src.page_as_xobject(0, doc) if hasattr(src, "page_as_xobject") else src[0].as_xobject(doc)
+    form = obj.as_pageobject()
+    form.set_matrix(pdfium.PdfMatrix().translate(W * mm / 2 - sw / 2, H * mm / 2 - sh / 2))   # no scaling
+    page = doc[i]
+    page.insert_obj(form)
+    page.gen_content()
+doc.save(out)
+print("Ready:", out, len(doc), "pages")
