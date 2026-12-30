@@ -30,7 +30,7 @@ const outline = (cells, w) => { const has = new Set(cells.map(String)), d = [];
   }
   return `<path d="${d.join("")}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-linecap="square"/>`; };
 
-const W = day.cols * S, H = day.rows * S, X = 148 - 5 - W, Y = 37;      // same places as the real days: nothing under the metal clip
+const W = day.cols * S, H = day.rows * S, X = (148 - W) / 2, Y = 37;      // like the real days: nothing under the metal clip, the rules below the grid
 const names = Array.from({ length: day.cols }, (_, c) => { const l = String.fromCharCode(65 + c), x = X + (c + 0.5) * S;
   return day.labels[l] ? pix(TRI, x - 2, Y - 5.4, 4, RED) : text(l, x, Y - 1.8, 6); }).join("")
   + Array.from({ length: day.rows }, (_, r) => (day.labels[r + 1] ? pix(TRI, X - 5.6, Y + (r + 0.5) * S - 2, 4, RED) : text(r + 1, X - 1.8, Y + (r + 0.6) * S, 6, INK, "end"))).join("");
@@ -61,8 +61,8 @@ const html = (body, paper = "#ffffff") => `<!doctype html><html lang="fr"><meta 
 @font-face{font-family:VT;src:url(data:font/ttf;base64,${font})}@page{size:148mm 210mm;margin:0}
 html{background:${paper}}*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact}body{width:148mm;height:209.5mm;position:relative;overflow:hidden;color:${INK};font:6mm/1 VT}
 svg{font-family:VT;shape-rendering:crispEdges}.main{position:absolute;left:0;top:0;width:148mm;height:210mm}
-.rules{position:absolute;left:5mm;top:${Y}mm;width:${X - 5 - 8}mm;line-height:.95}.rules p{margin-bottom:3mm}
-.how{position:absolute;left:5mm;right:5mm;top:${Y + H + 13}mm;border-top:.6mm solid;padding-top:5mm}
+.rules{position:absolute;left:${X}mm;top:${Y + H + 5}mm;line-height:.95}.rules p{margin-bottom:2mm}
+.how{position:absolute;left:5mm;right:5mm;top:${Y + H + 24}mm;border-top:.6mm solid;padding-top:5mm}
 h1{font-size:9mm;font-weight:normal;line-height:1;margin-bottom:5mm}ol{list-style:none;padding:0;counter-reset:n}
 li{counter-increment:n;position:relative;padding-left:10mm;margin-bottom:4mm;min-height:6.5mm;line-height:1.05}
 li:before{content:counter(n);position:absolute;left:0;top:0;width:6.5mm;height:6.5mm;background:${INK};color:${paper};text-align:center;line-height:6.5mm}
@@ -72,19 +72,19 @@ const sheet = (solved, paper) => html(`<svg class="main" viewBox="0 0 148 210">$
 <div class="how"><h1>${solved ? "SOLUTION (à garder pour toi)" : "Transmission d'essai"}</h1><ol>
 <li>Place les 3 pièces sur la grille. Tu peux les tourner, pas les retourner.</li>
 <li>${tri} remplace le nom d'une ${kind}&nbsp;: le ${tri} de la pièce va dans cette ${kind}.</li>
-<li>Respecte les règles écrites à gauche de la grille. «&nbsp;Collé&nbsp;»&nbsp;:${glued}</li>
+<li>Respecte les règles écrites sous la grille. «&nbsp;Collé&nbsp;»&nbsp;:${glued}</li>
 <li>Une seule solution est possible. Lis alors les cases encore visibles, ligne par ligne.</li></ol></div>`, paper);
 
 // spare plan: the pieces on paper
-let px = 7, body = "";
+let px = 7, py = 26, body = "";
 for (const p of pieces) {
   const cs = p.shape.cells.map(([r, c]) => [r, c]), w = (Math.max(...cs.map((x) => x[1])) + 1) * S;
-  if (px + w > 144) break;
-  body += `<g transform="translate(${px} 30)">${p.shape.edges.map(([r, c, d, col]) => side(r, c, d, col)).join("")}${p.shape.symbols.filter((s) => s[2] === "triangle").map(([r, c]) => pix(TRI, c * S + 4, r * S + 4, S - 8, INK)).join("")}${outline(cs, 0.5)}</g>`;
+  if (px + w > 144) { px = 7; py += 3 * S + 5; }
+  body += `<g transform="translate(${px} ${py})">${p.shape.edges.map(([r, c, d, col]) => side(r, c, d, col)).join("")}${p.shape.symbols.filter((s) => s[2] === "triangle").map(([r, c]) => pix(TRI, c * S + 4, r * S + 4, S - 8, INK)).join("")}${outline(cs, 0.5)}</g>`;
   px += w + 3;
 }
 if ((body.match(/<g /g) || []).length !== pieces.length) throw new Error("the paper pieces do not fit on one line");
-const paper = html(`<svg class="main" viewBox="0 0 148 210">${text("Pièces à découper (collées sur du carton)", 74, 18, 6.5)}${body}${text("Contrôle : ce trait mesure 5 cm", 74, 100, 6)}<path d="M49 105h50" stroke="${INK}" stroke-width=".6"/></svg>`);
+const paper = html(`<svg class="main" viewBox="0 0 148 210">${text("Pièces à découper (collées sur du carton)", 74, 18, 6.5)}${body}${text("Contrôle : ce trait mesure 5 cm", 74, 160, 6)}<path d="M49 165h50" stroke="${INK}" stroke-width=".6"/></svg>`);
 
 const port = 8931, server = spawn(`${root}/.venv/Scripts/python.exe`, [`${root}/tools/serve.py`, String(port)]);
 const browser = await chromium.launch({ channel: "msedge", headless: true });

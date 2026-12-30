@@ -145,4 +145,4 @@ Settings page, step 4 "Pieces": 3D view and STL files, always made from the piec
 The coloured edges are L-shaped strips glued over the edge of a piece: nothing has to fit. Their width is a setting of step 4; other sizes are at the top of `pieces3d.js` (`LEG` = thickness, `GLUE` = room for glue, `GAP` = play between pieces).
 Checks: `node tools/pieces-check.mjs <outDir> [address]`, then `python tools/check_stl.py <outDir>/stl/all.zip`.
 
-The grids are made for an A5 board (6 squares of 16 mm): `tools/make_grids_svg.py` also writes one A5 sheet per day.
+The grids are made for an A5 board (up to 8 squares of 18 mm, the rules below the grid): `tools/make_grids_svg.py` also writes one A5 sheet per day.

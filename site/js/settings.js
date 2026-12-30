@@ -556,14 +556,16 @@ function dayBlock(k, d, stale) {
 }
 
 const A5 = [148, 210], CLIP = 30;                         // the board, and what its metal clip covers at the top (mm)
-const maxRows = () => Math.floor((A5[1] - CLIP - 10) / state.cell_mm);
+const RULES = 35;                                         // height for the rules below the grid; a narrow grid can have them at its left instead
+const besideMm = () => A5[0] - state.grid_cols * state.cell_mm - 10;
+const maxRows = () => Math.floor((A5[1] - CLIP - (besideMm() >= 30 ? 10 : 7 + RULES)) / state.cell_mm);
 function renderPuzzles(focusK) {
   $("grid-cols").replaceChildren(...[5, 6, 7, 8].map((n) => el("option", { value: n, selected: n === state.grid_cols }, `${n} squares`)));
   $("cell-mm").replaceChildren(...[14, 15, 16, 17, 18, 20].map((n) => el("option", { value: n, selected: n === state.cell_mm }, `${n} mm`)));
-  const left = A5[0] - state.grid_cols * state.cell_mm - 10;    // 5 mm on the right, 5 mm between the rules and the grid
+  const spare = A5[0] - state.grid_cols * state.cell_mm;        // the row numbers need 3 mm, the right edge 1
   $("grid-cols-mm").textContent = `Grid ${state.grid_cols * state.cell_mm} mm wide, at most ${maxRows()} rows (${maxRows() * state.cell_mm} mm). ` +
-    (left >= 30 ? `Room for the rules on the left of the A5 board: ${left} mm.` : `Only ${Math.max(0, left)} mm left for the rules: choose fewer or smaller squares.`);
-  $("grid-cols-mm").classList.toggle("err", left < 30);
+    (spare >= 4 ? "The rules go below the grid on the A5 sheet." : "Too wide for the A5 sheet: choose fewer or smaller squares.");
+  $("grid-cols-mm").classList.toggle("err", spare < 4);
   // what the owner needs to design the holder: the fixed width and the tallest grid
   const gd = state.grids?.days || [];
   if (gd.length) {
