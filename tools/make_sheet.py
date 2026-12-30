@@ -25,6 +25,38 @@ TITLE = "Communication cryptée"
 FIRST = "7 janvier, 10 h 43"
 LINES = ["<b>Première transmission.</b>", "Puis une par jour, à la même heure.", "Toujours sous pli scellé."]
 
+# "Turn the sheet over", bottom right corner: a page whose corner is folded up, and an arrow (r = red, # = ink).
+TURN = ["###################.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.................#.....",
+        "#.......###########..rr.",
+        "#.......##.#.#.#.#..rrrr",
+        "#.......#.#.#.#.#..rrrrr",
+        "#.......##.#.#.#.....rr.",
+        "#.......#.#.#.#......rr.",
+        "#.......##.#.#.......rr.",
+        "#.......#.#.#........rr.",
+        "#.......##.#........rrr.",
+        "#.......#.#......rrrr...",
+        "#.......##.......rrr....",
+        "#########..............."]
+
+
+def turn() -> str:
+    dots = {k: "".join(f"M{x} {y}h1v1h-1z" for y, row in enumerate(TURN) for x, c in enumerate(row) if c == k) for k in "#r"}
+    return (f'<svg class="turn" viewBox="0 0 24 24" shape-rendering="crispEdges"><path fill="{INK}" d="{dots["#"]}"/>'
+            f'<path fill="{RED}" d="{dots["r"]}"/></svg>')
+
 
 def qr(text: str) -> list[list[bool]]:
     code = qrencoder.QRCode(None, qrencoder.QRErrorCorrectLevel.Q)
@@ -86,10 +118,11 @@ h1 {{ font-size: 12mm; line-height: .8; font-weight: normal; letter-spacing: .02
 .scope svg {{ position: absolute; left: {(side - size) / 2}mm; top: {(side - size) / 2}mm; width: {size}mm; height: {size}mm; }}
 .when {{ flex: 1; border-top: .6mm solid; padding-top: 10mm; text-align: center; font-size: 7mm; line-height: 1.2; }}
 .when em {{ display: inline-block; font-style: normal; font-size: 13mm; line-height: 1; background: {INK}; color: {paper}; padding: .5mm 4mm 1mm; margin-bottom: 4mm; white-space: nowrap; }}
+.turn {{ position: absolute; right: 7mm; bottom: 7mm; width: 12mm; height: 12mm; }}
 .when b {{ font-weight: normal; color: {RED}; }}
 </style><h1>{TITLE}</h1>
 <div class="scope"><img src="{scope(200, hole)}" alt=""><svg viewBox="0 0 {n} {n}" shape-rendering="crispEdges"><path fill="{INK}" d="{dots}"/></svg></div>
-<div class="when"><em>{FIRST}</em>{lines}</div></html>"""
+<div class="when"><em>{FIRST}</em>{lines}</div>{turn()}</html>"""
 
 
 def main() -> None:
