@@ -1,5 +1,5 @@
 // Files for the New Year trial, from output/essai/puzzle.json (made by tools/trial-puzzle.mjs).
-// Usage: node tools/make-trial.mjs      -> output/essai/: essai.pdf (her A5 sheet), solution.pdf (owner only),
+// Usage: node tools/make-trial.mjs      -> output/essai/: essai.pdf (her A5 sheet, white), essai-cream.pdf (same, cream background), solution.pdf (owner only),
 //   pieces-papier.pdf (pieces to cut out, spare plan) and pieces-3d.zip (the 3 pieces + their coloured edges)
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -57,23 +57,23 @@ const tri = `<svg class="ic" viewBox="0 0 8 8">${pix(TRI, 0, 0, 8, RED)}</svg>`;
 const rules = day.rules_fr.map((t) => t.replace(/ \(ou d'un trou\)| \(ni d'un trou\)/, "")).map((t) => t[0].toUpperCase() + t.slice(1) + ".");
 const where = Object.keys(day.labels)[0], kind = /\d/.test(where) ? "ligne" : "colonne";
 const font = readFileSync(`${root}/site/fonts/VT323-Regular.ttf`).toString("base64");
-const html = (body) => `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Essai</title><style>
+const html = (body, paper = "#ffffff") => `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Essai</title><style>
 @font-face{font-family:VT;src:url(data:font/ttf;base64,${font})}@page{size:148mm 210mm;margin:0}
-*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact}body{width:148mm;height:209.5mm;position:relative;overflow:hidden;color:${INK};font:6mm/1 VT}
+html{background:${paper}}*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact}body{width:148mm;height:209.5mm;position:relative;overflow:hidden;color:${INK};font:6mm/1 VT}
 svg{font-family:VT;shape-rendering:crispEdges}.main{position:absolute;left:0;top:0;width:148mm;height:210mm}
 .rules{position:absolute;left:5mm;top:${Y}mm;width:${X - 5 - 8}mm;line-height:.95}.rules p{margin-bottom:3mm}
 .how{position:absolute;left:5mm;right:5mm;top:${Y + H + 13}mm;border-top:.6mm solid;padding-top:5mm}
 h1{font-size:9mm;font-weight:normal;line-height:1;margin-bottom:5mm}ol{list-style:none;padding:0;counter-reset:n}
 li{counter-increment:n;position:relative;padding-left:10mm;margin-bottom:4mm;min-height:6.5mm;line-height:1.05}
-li:before{content:counter(n);position:absolute;left:0;top:0;width:6.5mm;height:6.5mm;background:${INK};color:#fff;text-align:center;line-height:6.5mm}
+li:before{content:counter(n);position:absolute;left:0;top:0;width:6.5mm;height:6.5mm;background:${INK};color:${paper};text-align:center;line-height:6.5mm}
 .ic{width:4mm;height:4mm;vertical-align:-.3mm}.fig{width:17mm;height:9mm;vertical-align:middle;margin-left:2mm}</style>${body}</html>`;
-const sheet = (solved) => html(`<svg class="main" viewBox="0 0 148 210">${names}<g transform="translate(${X} ${Y})">${grid(solved)}</g></svg>
+const sheet = (solved, paper) => html(`<svg class="main" viewBox="0 0 148 210">${names}<g transform="translate(${X} ${Y})">${grid(solved)}</g></svg>
 <div class="rules">${rules.map((t) => `<p>${t}</p>`).join("")}</div>
 <div class="how"><h1>${solved ? "SOLUTION (à garder pour toi)" : "Transmission d'essai"}</h1><ol>
 <li>Place les 3 pièces sur la grille. Tu peux les tourner, pas les retourner.</li>
 <li>${tri} remplace le nom d'une ${kind}&nbsp;: le ${tri} de la pièce va dans cette ${kind}.</li>
 <li>Respecte les règles écrites à gauche de la grille. «&nbsp;Collé&nbsp;»&nbsp;:${glued}</li>
-<li>Une seule solution est possible. Lis alors les cases encore visibles, ligne par ligne.</li></ol></div>`);
+<li>Une seule solution est possible. Lis alors les cases encore visibles, ligne par ligne.</li></ol></div>`, paper);
 
 // spare plan: the pieces on paper
 let px = 7, body = "";
@@ -91,7 +91,7 @@ const browser = await chromium.launch({ channel: "msedge", headless: true });
 try {
   await new Promise((r) => setTimeout(r, 1500));
   const page = await browser.newPage({ viewport: { width: 560, height: 794 }, deviceScaleFactor: 2 });
-  for (const [name, h] of [["essai", sheet(false)], ["solution", sheet(true)], ["pieces-papier", paper]]) {
+  for (const [name, h] of [["essai", sheet(false)], ["essai-cream", sheet(false, "#e9e1cc")], ["solution", sheet(true)], ["pieces-papier", paper]]) {
     await page.setContent(h); await page.evaluate(() => document.fonts.ready);
     await page.pdf({ path: `${out}/${name}.pdf`, width: "148mm", height: "210mm", printBackground: true, preferCSSPageSize: true });
     await page.screenshot({ path: `${out}/${name}.png` });
