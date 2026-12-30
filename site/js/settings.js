@@ -562,10 +562,10 @@ const maxRows = () => Math.floor((A5[1] - CLIP - (besideMm() >= 30 ? 10 : 7 + RU
 function renderPuzzles(focusK) {
   $("grid-cols").replaceChildren(...[5, 6, 7, 8].map((n) => el("option", { value: n, selected: n === state.grid_cols }, `${n} squares`)));
   $("cell-mm").replaceChildren(...[14, 15, 16, 17, 18, 20].map((n) => el("option", { value: n, selected: n === state.cell_mm }, `${n} mm`)));
-  const spare = A5[0] - state.grid_cols * state.cell_mm;        // the row numbers need 3 mm, the right edge 1
+  const spare = A5[0] - state.grid_cols * state.cell_mm;        // the grid is centred: half of it on each side, for the row names (later their symbols)
   $("grid-cols-mm").textContent = `Grid ${state.grid_cols * state.cell_mm} mm wide, at most ${maxRows()} rows (${maxRows() * state.cell_mm} mm). ` +
-    (spare >= 4 ? "The rules go below the grid on the A5 sheet." : "Too wide for the A5 sheet: choose fewer or smaller squares.");
-  $("grid-cols-mm").classList.toggle("err", spare < 4);
+    (spare >= 12 ? `On the A5 sheet: ${spare / 2} mm on each side for the row names and symbols, the rules below the grid.` : "Not enough room beside the grid for the row names and symbols: choose fewer or smaller squares.");
+  $("grid-cols-mm").classList.toggle("err", spare < 12);
   // what the owner needs to design the holder: the fixed width and the tallest grid
   const gd = state.grids?.days || [];
   if (gd.length) {

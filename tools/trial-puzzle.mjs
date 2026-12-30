@@ -1,5 +1,5 @@
 // The trial puzzle for New Year: pieces P1, P2, P3, 6 squares left visible.
-// Usage: node tools/trial-puzzle.mjs <the 6 visible characters> [square size in mm, default 18]   -> output/essai/puzzle.json (private: it holds the answer)
+// Usage: node tools/trial-puzzle.mjs <the 6 visible characters> [square size in mm, default 16]   -> output/essai/puzzle.json (private: it holds the answer)
 // Same generator and same kinds of rules as the real days, exactly one solution. Fixed seeds: always the same puzzle.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { generateDay, dayToJson } from "../site/js/puzzle/gridgen.js";
@@ -31,5 +31,5 @@ if (!good.length) throw new Error("no good trial puzzle found");
 for (const [a, b, seed, r] of good.slice(0, 6)) console.log(seed, a, b, dayToJson(r).rules_fr, r.solution.holes.map((k) => `${String.fromCharCode(65 + k % 16)}${(k >> 4) + 1}`).join(" "), JSON.stringify(r.grid.toText()));
 const day = { ...dayToJson(good[0][3]), pieces: names };
 mkdirSync(new URL("output/essai/", root), { recursive: true });
-writeFileSync(new URL("output/essai/puzzle.json", root), JSON.stringify({ cell_mm: Number(process.argv[3] || 18), days: [day] }, null, 1));
+writeFileSync(new URL("output/essai/puzzle.json", root), JSON.stringify({ cell_mm: Number(process.argv[3] || 16), days: [day] }, null, 1));
 console.log(good.length, "candidates; kept seed", good[0][2]);
