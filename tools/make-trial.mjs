@@ -79,11 +79,12 @@ const sheet = (solved, paper) => html(`<svg class="main" viewBox="0 0 148 210">$
 
 // the same sheet with drawings and few words
 const today = day.constraints.filter((c) => !/^(col|row)_has$/.test(c.type));
-const brief = (paper) => html(`<style>.picto{width:22mm;height:13.4mm}.r{display:flex;align-items:center;gap:5mm;margin-bottom:3mm;font-size:8mm}.rules{top:${Y + H + 7}mm}.how{top:${Y + H + 46}mm}li{font-size:7mm;margin-bottom:3.5mm}</style>
+const brief = (paper) => html(`<style>.picto{width:22mm;height:13.4mm}.r{display:flex;align-items:center;gap:5mm;margin-bottom:1.5mm;font-size:8mm}.rules{top:${Y + H + 6}mm}.how{top:${Y + H + 40}mm;padding-top:4.5mm}h1{margin-bottom:4mm}li{font-size:7mm;margin-bottom:2.3mm}.keep{margin-top:4mm;background:${INK};color:${paper};font-size:7mm;line-height:1;text-align:center;padding:1.6mm 0 2mm}</style>
 <svg class="main" viewBox="0 0 148 210">${names}<g transform="translate(${X} ${Y})">${grid(false)}</g></svg>
 <div class="rules">${today.map((c) => `<div class="r">${picto(c).replaceAll("#fff", paper)}<span>${short(c)}</span></div>`).join("")}</div>
 <div class="how"><h1>Transmission d'essai</h1><ol><li>Place les 3 pièces, sans les retourner.</li><li>${tri} va dans la ${kind} ${tri}.</li>
-<li>Respecte les ${today.length} règles (1 = au moins 1).</li><li>Lis les cases visibles.</li></ol></div>`, paper);
+<li>Respecte les ${today.length} règles (1 = au moins 1).</li><li>Entoure au crayon les cases visibles.</li><li>Retire les pièces et barre les autres cases.</li></ol>
+<p class="keep">Garde les 3 pièces pour la première transmission</p></div>`, paper);
 
 // spare plan: the pieces on paper
 let px = 7, py = 26, body = "";
