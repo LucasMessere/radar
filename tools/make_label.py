@@ -16,6 +16,7 @@ from PIL import Image
 
 from make_sheet import BAYER, CREAM, EDGE, INK, RED, SRC
 
+ABOVE = "Destinataire unique"             # the words above her name
 LOCK = ["...######...", "..########..", ".###....###.", ".##......##.", ".##......##.", "############", "############", "#####..#####",
         "#####..#####", "#####..#####", "############", "############"]
 
@@ -82,14 +83,13 @@ def main() -> None:
 @page {{ size: 148mm 210mm; margin: 0; }}
 * {{ box-sizing: border-box; margin: 0; -webkit-print-color-adjust: exact; }}
 html, body {{ background: {CREAM}; height: 209.5mm; overflow: hidden; }}
-body {{ width: 148mm; padding: 10mm 11mm; color: {INK}; font: 6.5mm/1 VT323; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; }}
-.top {{ width: 100%; display: flex; justify-content: space-between; border-bottom: .6mm solid; padding-bottom: 2.5mm; }}
+body {{ width: 148mm; padding: 14mm 11mm 12mm; color: {INK}; font: 6.5mm/1 VT323; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; }}
 h1 {{ font-size: {fit(name, 25):.1f}mm; line-height: .8; font-weight: normal; white-space: nowrap; }}
 img {{ width: 100mm; height: 100mm; image-rendering: pixelated; }}
 .red {{ color: {RED}; font-size: 8mm; margin-bottom: 2.5mm; }}
+.over {{ margin-bottom: 5mm; }}
 .when {{ font-size: {fit(when, 20):.1f}mm; line-height: .95; background: {INK}; color: {CREAM}; padding: 0 4mm 1.5mm; white-space: nowrap; }}
-</style><div class="top"><span>Communication cryptée</span><span>Pli scellé</span></div>
-<h1>{escape(name)}</h1><img src="{dial(200)}" alt="">
+</style><div><p class="red over">{ABOVE}</p><h1>{escape(name)}</h1></div><img src="{dial(200)}" alt="">
 <div><p class="red">Ne pas ouvrir avant</p><p class="when">{escape(when)}</p></div></html>""", encoding="utf-8")
     pdf.unlink(missing_ok=True)
     subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", html.as_uri()], check=True, capture_output=True, timeout=90)
