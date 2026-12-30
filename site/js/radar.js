@@ -274,7 +274,14 @@ export class Radar {
       }
     }
 
-    // 5) place points + day labels (above the circles)
+    // 5) place points + day labels (above the circles); places on the same spot of the screen share one label
+    const tags = [];
+    for (const c of live) {
+      if (c.home || !c.label) continue;
+      const [x, y] = this.px(c.lat, c.lon), near = tags.find((g) => Math.abs(g.x - x) < 44 * u && Math.abs(g.y - y) < 22 * u);
+      if (near) near.list.push(c); else tags.push({ id: c.id, x, y, list: [c] });
+    }
+    const tagOf = new Map(tags.map((g) => [g.id, g.list.sort((a, b) => a.id - b.id).map((c) => c.label).join(" ")]));
     for (const c of live) {
       const age = t - c.born;
       const [cx, cy] = this.px(c.lat, c.lon);
@@ -290,7 +297,8 @@ export class Radar {
         ctx.lineWidth = 3 * u;
         ctx.strokeRect(cx - rr, cy - rr, rr * 2, rr * 2);
       }
-      if (c.label) this.label(c.label, cx + 9 * u, cy - 9 * u, c.home ? this.col.signal : this.col.ink);
+      const tag = c.home ? c.label : tagOf.get(c.id);
+      if (tag) this.label(tag, cx + 9 * u, cy - 9 * u, c.home ? this.col.signal : this.col.ink);
       ctx.globalAlpha = 1;
     }
 

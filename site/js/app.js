@@ -500,15 +500,37 @@ function overview(animate = true) {
   map.flyToBounds(b, { ...pad(), maxZoom: 16, duration: animate && !reduced ? 1.2 : 0 });
 }
 
-/** The circles come back one by one, J-6 to J-0; the real box spots light up as pulsing red
+/** Scenes of the replay: the widest circles first, then one dive after another down to the home circle.
+ *  Circles of about the same size share a scene, so a small one is never drawn on a map made for a huge one. */
+function scenes() {
+  const days = blocks.slice(0, last()).map((b, id) => ({ id, r: b.radius_m, box: circleBounds(b) })).sort((a, b) => b.r - a.r);
+  const out = [];
+  for (const c of days) {
+    const sc = out.at(-1);
+    if (sc && sc.small / c.r < 4) { sc.ids.push(c.id); sc.small = c.r; sc.box.extend(c.box); }
+    else out.push({ ids: [c.id], small: c.r, box: c.box });
+  }
+  for (const sc of out) sc.ids.sort((a, b) => a - b);     // inside a scene: in the order of the days
+  return [...out, { ids: [last()], box: circleBounds(blocks[last()]), home: true }];
+}
+
+/** The circles come back scene by scene, the widest first, home last; the real box spots light up as pulsing red
  *  signals with the home circle; then everything fades so only the signals and the home stand out. */
 function replay(animate) {
   enableDetail();
   const now = performance.now();
-  const step = reduced ? 300 : 900;
-  const circles = [...radar.circles].sort((a, b) => a.id - b.id);
-  circles.forEach((c, i) => { c.born = animate ? now + 800 + i * step : -1e9; });
-  const homeAt = animate ? now + 800 + (circles.length - 1) * step : -1e9;
+  const step = reduced ? 300 : 900, look = reduced ? 700 : 1500;
+  const film = scenes(), at = {};
+  let t = 0;
+  for (const sc of film) {
+    sc.t = t;                                             // the map starts moving
+    sc.fly = reduced ? 0 : t ? 2200 : 1200;
+    t += sc.home ? sc.fly * 0.7 : sc.fly + 100;           // the home circle starts just before the map stops
+    for (const id of sc.ids) { at[id] = t; t += step; }
+    t += look - step;                                     // time to look before the next dive
+  }
+  for (const c of radar.circles) c.born = animate ? now + at[c.id] : -1e9;
+  const homeAt = animate ? now + at[last()] : -1e9;
   for (const b of radar.blobs) b.fade = 0;
   radar.dots = sortedBoxes().map((b, i) => ({ lat: b.lat, lon: b.lon, born: homeAt + 1500 + i * 400, sel: false }));
   radar.dim = homeAt + 3400;
@@ -518,10 +540,10 @@ function replay(animate) {
   }).on("click", () => showSignal(i)).addTo(map));
   if (!animate) return;
   setSheet("Signal J-0", el("p", {}, "Relecture des transmissions…"), { min: true });
-  const all = blocks.reduce((bb, blk) => bb.extend(circleBounds(blk)), circleBounds(blocks[0]));
-  map.flyToBounds(all, { ...pad(), duration: reduced ? 0 : 1.2 });
-  circles.forEach((c, i) => setTimeout(() => beep(c.home ? "cross" : "ping"), 800 + i * step));
-  setTimeout(() => map.flyToBounds(circleBounds(blocks[last()]), { ...pad(true), duration: reduced ? 0 : 1.2 }), 800 + (circles.length - 1) * step);
+  for (const sc of film) {
+    setTimeout(() => map.flyToBounds(sc.box, { ...pad(!!sc.home), duration: sc.fly / 1000 }), sc.t);
+    for (const id of sc.ids) setTimeout(() => beep(sc.home ? "cross" : "ping"), at[id]);
+  }
   setTimeout(() => beep("found"), homeAt - now + 1500);
   setTimeout(() => {
     say(`${game.boxes.length} signaux confirmés sur le cercle J-0. Sélectionne un signal pour l'analyser.`);
