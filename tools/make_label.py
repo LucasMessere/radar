@@ -90,7 +90,7 @@ img {{ width: 100mm; height: 100mm; image-rendering: pixelated; }}
 .over {{ margin-bottom: 5mm; }}
 .when {{ font-size: {fit(when, 20):.1f}mm; line-height: .95; background: {INK}; color: {CREAM}; padding: 0 4mm 1.5mm; white-space: nowrap; }}
 </style><div><p class="red over">{ABOVE}</p><h1>{escape(name)}</h1></div><img src="{dial(200)}" alt="">
-<div><p class="red">Ne pas ouvrir avant</p><p class="when">{escape(when)}</p></div></html>""", encoding="utf-8")
+<div><p class="red">Ouverture autorisée à</p><p class="when">{escape(when)}</p></div></html>""", encoding="utf-8")
     pdf.unlink(missing_ok=True)
     subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", html.as_uri()], check=True, capture_output=True, timeout=90)
     html.unlink()
