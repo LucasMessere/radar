@@ -69,7 +69,7 @@ function defaults() {
     boxes: BOX_IDS.map((id) => ({ id, lat: null, lon: null, hint: "" })),
     days: DAY_IDS.map((id, i) => ({ id, name: "", lat: null, lon: null, label: "", words: "", match_km: 1.5, box: BOX_IDS[Math.floor(i / 2)] })),
     pieces: Object.fromEntries(ALL_IDS.map((id) => [id, lib.slice(0, SCHEDULE[id])])),
-    home_radius_km: null, rules: {}, grid_cols: 6, cell_mm: 16, side_mm: 4, board: "a5", printed: { pieces: {}, files: {} }, unlock_hour: 12, blocked: {}, level: {}, play_times: {},
+    home_radius_km: null, rules: {}, grid_cols: 6, cell_mm: 16, side_mm: 4, board: "a5", printed: { pieces: {}, files: {} }, unlock_time: "10:43", blocked: {}, level: {}, play_times: {},
     grids: null, github: { repo: guessRepo(), token: "" }, keep_default: false,
   };
 }
@@ -236,7 +236,7 @@ function renderPlaces() {
   $("box-remove").disabled = state.boxes.length <= 1;
   $("days-ed").replaceChildren(...state.days.map((d, k) => placeEditor(d, { title: `Day ${k + 1} · ${dayDate(k)}`, tag: `J-${6 - k}`, kind: "day" })));
   $("start-date").value = state.start_date;
-  $("open-time").value = `${String(state.unlock_hour ?? 12).padStart(2, "0")}:00`;
+  $("open-time").value = state.unlock_time || "10:43";
   $("final-message").value = state.final_message;
 }
 
@@ -714,7 +714,7 @@ function readyCheck() {
   return [p, null];
 }
 const extra = () => ({ words: Object.fromEntries([...state.days, state.home].map((d) => [d.id, d.words])),
-                       start_date: state.start_date, unlock_hour: state.unlock_hour ?? 12, final_message: state.final_message || "Bravo !" });
+                       start_date: state.start_date, unlock_time: state.unlock_time || "10:43", final_message: state.final_message || "Bravo !" });
 
 function renderPublish() {
   $("default-check").checked = !!state.keep_default;
@@ -909,7 +909,7 @@ function start() {
   for (const b of document.querySelectorAll(".step")) b.onclick = () => show(b.dataset.tab);
   for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => show(b.dataset.go);
   $("start-date").onchange = (e) => { state.start_date = e.target.value || "2027-01-07"; save(); renderPlaces(); };
-  $("open-time").onchange = (e) => { state.unlock_hour = Number(String(e.target.value || "12").slice(0, 2)); save(); };
+  $("open-time").onchange = (e) => { state.unlock_time = e.target.value || "10:43"; save(); };
   $("one-a-day").onclick = () => {
     const lib = Object.keys(PIECE_LIB);
     for (const id of ALL_IDS) state.pieces[id] = lib.slice(0, SCHEDULE_ONE_A_DAY[id]);

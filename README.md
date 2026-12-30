@@ -30,7 +30,7 @@ To play the test game on the PC:
 ```powershell
 cd site; ..\.venv\Scripts\python -m http.server 8765
 
-**Before the game is ready** (countdown to 7 January, 12:00, no game inside):
+**Before the game is ready** (countdown to 7 January, 10:43, no game inside):
 `.venv\Scripts\python tools\make_netlify.py --waiting` builds `output\netlify-waiting\`. Drag it onto her Netlify site.
 Later, drag `output\netlify` onto the same site: she still sees the same countdown, and the game opens at the hour.
 Check that both look the same: `node tools/gate-check.mjs <waiting address> <game address> <folder for pictures>`.
@@ -89,7 +89,7 @@ Her copy goes on a separate website that holds only what she needs.
 
 `.venv\Scripts\python tools\make_netlify.py <the exported file> --rehearsal` builds
 `output\netlify-rehearsal\`: exactly her copy, but every envelope is already open (her copy stays
-locked until 7 January 12:00). Optional quick schedule instead: `--start 20:00 --every 20m` opens
+locked until 7 January 10:43). Optional quick schedule instead: `--start 20:00 --every 20m` opens
 them at 20:00, 20:20, 20:40... (`1d` gives one a day). It keeps its own progress, so playing it on
 her iPad or phone leaves nothing behind for the real game. Drag it onto a **separate** Netlify site
 (Add new site > Deploy manually, which gives a random xxx.netlify.app address), never onto her real

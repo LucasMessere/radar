@@ -28,7 +28,7 @@ const PREVIEW_KEY = "radar.preview.game";
 const DATA_URL = TEST ? `data/game.${TEST_FILE}.enc.json` : "data/game.enc.json";
 // Until then the site only shows a countdown, whether the game is online yet or not (local time).
 // A game that is online brings its own opening time, which should be the same.
-const START = "2027-01-07T12:00";
+const START = "2027-01-07T10:43";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const WIDE = matchMedia("(min-width: 768px)"); // PC / iPad: side panel instead of bottom sheet
 // Phone or tablet. The phone never solves anything: it shows the countdown to the last piece,
@@ -110,7 +110,7 @@ function scramble(node, finalText, ms = 700, chars = "0123456789-.JX#%") {
   requestAnimationFrame(step);
 }
 
-/** When day `iso` opens: that date at the daily opening hour (midnight unless the game says otherwise).
+/** When day `iso` opens: that date at the daily opening time (midnight unless the game says otherwise).
  *  A rehearsal build gives a full local time instead ("2026-12-18T20:20"), so the week runs in an evening. */
 function openTime(iso) {
   if (iso.includes("T")) {
@@ -118,7 +118,8 @@ function openTime(iso) {
     return new Date(y, m - 1, d, h, mi || 0).getTime();
   }
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d, game.unlock_hour || 0).getTime();
+  const [h, mi] = (game.unlock_time || "0:0").split(":").map(Number);
+  return new Date(y, m - 1, d, h, mi).getTime();
 }
 const pad2 = (v) => String(v).padStart(2, "0");
 

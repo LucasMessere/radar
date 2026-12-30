@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 const [waiting, withGame, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: "msedge", headless: true });
-const START = new Date(2027, 0, 7, 12), checks = {}, errors = [];
+const START = new Date(2027, 0, 7, 10, 43), checks = {}, errors = [];
 const sizes = { phone: [390, 844], small: [360, 640], landscape: [844, 390], ipad: [1180, 820], ipadUp: [820, 1180], pc: [1600, 900] };
 const open = async (url, at, size, more = {}) => {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 2, ...more });
@@ -27,7 +27,7 @@ for (const [name, size] of Object.entries(sizes)) {
     if (url === waiting) {
       await page.screenshot({ path: `${out}/gate-${name}.png` });
       const text = (await page.innerText(".gate__clock")).replace(/\s+/g, " ");
-      checks[`${name}Time`] = /^10 j 02 h (29|30) min \d\d s$/.test(text) || text;
+      checks[`${name}Time`] = /^10 j 01 h (12|13) min \d\d s$/.test(text) || text;
       checks[`${name}Fits`] = await page.evaluate(() => { const g = document.getElementById("gate"), c = document.querySelector(".gate__clock");
         return g.scrollHeight <= innerHeight && g.scrollWidth <= innerWidth && c.scrollWidth <= c.clientWidth; });
     }

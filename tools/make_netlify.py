@@ -180,10 +180,10 @@ def main() -> None:
     if game:
         (out / "data").mkdir()
         (out / "data/game.enc.json").write_text(json.dumps(game, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        opens = f'{game["days"][0].get("date")}T{game.get("unlock_hour") or 0:02}:00'
+        opens = f'{game["days"][0].get("date")}T{game.get("unlock_time") or "00:00"}'
         if not a.rehearsal and opens != start:
             print(f"WARNING: the game opens at {opens}, but the countdown she already sees says {start}. "
-                  "Change the first day or the hour on the settings page, or START in app.js.")
+                  "Change the first day or the time on the settings page, or START in app.js.")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
 
     # Safety scan: nothing private may be readable in the folder.

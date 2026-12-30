@@ -64,7 +64,7 @@ export async function buildGame(plan, extra = {}, { dateLock = true, test = fals
   }
   const data = { v: 1, kdf: { name: "PBKDF2", hash: "SHA-256", iterations }, date_lock: dateLock,
                  zoom_cap: extra.zoom_cap || 13, digits: plan.digits, test, days: outDays,
-                 unlock_hour: extra.unlock_hour ?? 12 };  // each envelope opens at this hour, local time
+                 unlock_time: extra.unlock_time || "10:43" };  // each envelope opens at this time, local time
   if (test) data.test_answers = days.map((d) => ({ radius: normRadius(d.radius_km), place: d.name }));
   return data;
 }

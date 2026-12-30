@@ -22,7 +22,7 @@ EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 INK, CREAM, RED = "#1b1f3a", "#e9e1cc", "#d7263d"
 BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 TITLE = "Communication cryptée"
-FIRST = "7 janvier, 12 h"
+FIRST = "7 janvier, 10 h 43"
 LINES = ["<b>Première transmission.</b>", "Puis une par jour, à la même heure.", "Toujours sous pli scellé."]
 
 
