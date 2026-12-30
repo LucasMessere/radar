@@ -16,7 +16,7 @@ from PIL import Image
 
 from make_sheet import BAYER, CREAM, EDGE, INK, RED, SRC
 
-ABOVE = "Destinataire unique"             # the words above her name
+ABOVE = "Accès réservé à"             # the words above her name
 LOCK = ["...######...", "..########..", ".###....###.", ".##......##.", ".##......##.", "############", "############", "#####..#####",
         "#####..#####", "#####..#####", "############", "############"]
 
