@@ -1,7 +1,7 @@
 """The A5 instruction sheet she receives before the game: QR code of her website + when the transmissions arrive.
 
 Usage (from the src folder):
-    .venv\\Scripts\\python tools\\make_sheet.py <address of her site, e.g. radar.example.com>
+    .venv\\Scripts\\python tools\\make_sheet.py <address of her site, e.g. radar.example.com> [--turn]   (--turn: "look behind" symbol, when something is printed on the back)
 
 Writes output/sheet/consignes.pdf (white background: print it on white or cream paper, at 100 %) and
 consignes-cream.pdf (cream background, for a print shop), plus a picture of each. The words are in TITLE, FIRST and LINES below.
@@ -122,11 +122,11 @@ h1 {{ font-size: 12mm; line-height: .8; font-weight: normal; letter-spacing: .02
 .when b {{ font-weight: normal; color: {RED}; }}
 </style><h1>{TITLE}</h1>
 <div class="scope"><img src="{scope(200, hole)}" alt=""><svg viewBox="0 0 {n} {n}" shape-rendering="crispEdges"><path fill="{INK}" d="{dots}"/></svg></div>
-<div class="when"><em>{FIRST}</em>{lines}</div>{turn()}</html>"""
+<div class="when"><em>{FIRST}</em>{lines}</div>{turn() if "--turn" in sys.argv else ""}</html>"""
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
+    if len([a for a in sys.argv if a != "--turn"]) != 2 or sys.argv[1] == "--turn":
         sys.exit(__doc__)
     address = sys.argv[1].removeprefix("https://").strip("/")
     out = SRC / "output/sheet"
