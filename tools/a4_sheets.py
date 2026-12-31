@@ -13,14 +13,14 @@ from reportlab.pdfgen.canvas import Canvas
 
 W, H, w, h = 210, 297, 148, 210
 args = sys.argv[1:]
-wide = float(args.pop(0).split("=")[1]) if args[0].startswith("--width=") else None   # wider paper: the sheet stays centred on it
+wide = float(args.pop(0).split("=")[1]) if args[0].startswith("--width=") else None   # wider paper for the sheets narrower than this: they stay centred on it
 out, sheets = args[0], args[1:]
 buf = io.BytesIO()
 c = Canvas(buf, pagesize=(W * mm, H * mm))
 for sheet in sheets:
     if sheet != "cream":                     # a cream back has the size of the sheet before it
         w, h = (round(x / 72 * 25.4) for x in pdfium.PdfDocument(sheet)[0].get_size())
-        w = wide or w
+        w = max(w, wide or 0)
     x0, y0 = (W - w) / 2, (H - h) / 2
     BLEED = 5 if sheet == "cream" else 3
     c.setFillColor(HexColor("#e9e1cc"))
