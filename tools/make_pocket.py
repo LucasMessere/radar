@@ -63,7 +63,8 @@ def page():
     glue = "".join(f'<text transform="translate({x} {y}) rotate({a})" font-size="7" text-anchor="middle" fill="#a89f86">GLUE ON THIS SIDE</text>' for x, y, a in
                    ((X - w - 4.5, Y + FH / 2, -90), (r + w + 4.5, Y + FH / 2, 90), (X + FW / 2, b + LOW + 8.5, 0)))
     def fold(x, y, letter): return f'<text x="{x}" y="{y}" font-size="7" text-anchor="middle" fill="#555">{letter}</text>'
-    marks = "".join(fold(x, Y - 2.5, l) for x, l in ((X, "A"), (X - PLEAT, "B"), (X - w, "A"), (r, "A"), (r + PLEAT, "B"), (r + w, "A"))) + fold(X - 5, b + 2.5, "A") + fold(X - 5, b + LOW + 3, "A")
+    marks = "".join(fold(x, Y - 2.5, l) for x, l in ((X, "A"), (X - PLEAT, "B"), (X - w, "A"), (r, "A"), (r + PLEAT, "B"), (r + w, "A"))) + fold(X - 17, b + 12, "A") + fold(X - 17, b + 21, "A")
+    marks += f'<path d="M{X - 14.5} {b + 9.5}L{X - 2} {b + 2.2}M{X - 14.5} {b + 18.5}L{X - 2} {b + LOW + 1.5}" stroke="#555" stroke-width=".3"/>'
     return f"""<svg viewBox="0 0 210 296.5"><path d="{cut}" fill="{CREAM}" stroke="{CREAM}" stroke-width="3"/>{waves(FW, FH, TIPX, TIPY, X, Y)}{pin(X + PINX, Y + PINY, PS)}{piece(X + 69, Y + 110, 24)}
 <path d="M{X + FW / 2 - n} {Y - 1.6}V{Y}A{n} {n} 0 0 0 {X + FW / 2 + n} {Y}V{Y - 1.6}z" fill="#fff"/>
 <path d="M{X} {Y}V{b}H{r}V{Y}M{X - w} {Y}V{b}M{r + w} {Y}V{b}M{X} {b + LOW}H{r}" fill="none" stroke="{INK}" stroke-width=".3" stroke-dasharray="2 2"/>
