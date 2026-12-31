@@ -1,5 +1,5 @@
 // Files for the New Year trial, from output/essai/puzzle.json (made by tools/trial-puzzle.mjs).
-// Usage: node tools/make-trial.mjs      -> output/essai/: essai.pdf (her A5 sheet, white), essai-cream.pdf (same, cream background), solution.pdf (owner only),
+// Usage: node tools/make-trial.mjs [folder that holds puzzle.json, default output/essai]      -> output/essai/: essai.pdf (her A5 sheet, white), essai-cream.pdf (same, cream background), solution.pdf (owner only),
 //   pieces-papier.pdf (pieces to cut out, spare plan) and pieces-3d.zip (the 3 pieces + their coloured edges)
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { chromium } from "playwright-core";
 import { picto, short } from "./rule-pictos.mjs";
 import { COLORS, parseCellName, parsePiece } from "../site/js/puzzle/polyomino.js";
 
-const root = fileURLToPath(new URL("..", import.meta.url)), out = `${root}/output/essai`;
+const root = fileURLToPath(new URL("..", import.meta.url)), out = process.argv[2] || `${root}/output/essai`;
 const { cell_mm: S, days: [day] } = JSON.parse(readFileSync(`${out}/puzzle.json`, "utf8"));
 const js = readFileSync(`${root}/site/js/settings.js`, "utf8");
 const pieces = day.pieces.map((n) => {
@@ -31,7 +31,7 @@ const outline = (cells, w) => { const has = new Set(cells.map(String)), d = [];
   }
   return `<path d="${d.join("")}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-linecap="square"/>`; };
 
-const W = day.cols * S, H = day.rows * S, X = (148 - W) / 2, Y = 37;      // like the real days: nothing under the metal clip, the rules below the grid
+const W = day.cols * S, H = day.rows * S, X = (148 - W) / 2, Y = S > 16 ? 34 : 37;      // like the real days: nothing under the metal clip, the rules below the grid
 const GAP = 3;                       // the same space between the grid and its letters, and its numbers
 const names = Array.from({ length: day.cols }, (_, c) => { const l = String.fromCharCode(65 + c), x = X + (c + 0.5) * S;
   return day.labels[l] ? pix(TRI, x - 2, Y - GAP - 4, 4, RED) : text(l, x, Y - GAP, 6); }).join("")
@@ -112,6 +112,7 @@ try {
   const b64 = await page.evaluate(async ([list, S, W]) => {
     const P3 = await import("/js/pieces3d.js"); await P3.load3d();
     const files = [{ name: "1_pieces-essai.stl", data: P3.stl(P3.plate(list.map((p) => P3.pieceSolids(p, S, W).body))) }];
+    files.push({ name: "1_pieces-T+S-sans-le-L.stl", data: P3.stl(P3.plate(list.filter((p) => p.name !== "P1").map((p) => P3.pieceSolids(p, S, W).body))) });   // when the L is already printed
     const n = {}; for (const p of list) for (const s of p.sides) n[s[3]] = (n[s[3]] || 0) + 1;
     for (const c in n) files.push({ name: `2_edges-${c}.stl`, data: P3.stl(P3.plate(Array(n[c] + 1).fill(P3.sideSolid(S, W)), 90)) });   // one spare each
     const buf = new Uint8Array(await P3.zip(files).arrayBuffer());
