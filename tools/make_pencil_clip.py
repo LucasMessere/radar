@@ -2,7 +2,7 @@
 
 Usage (from the src folder): .venv\\Scripts\\python tools\\make_pencil_clip.py      -> output/pencil-clip/*.stl
 A C-shaped profile on a flat foot, extruded along the pencil: printed standing (pencil axis vertical), no supports, layers along the bend.
-Three inner diameters to try; the longer the clip, the wider it is, so the sizes can be told apart.
+Two inner diameters to try; the longer the clip, the wider it is, so the sizes can be told apart.
 """
 import math, struct
 from collections import Counter
@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "output/pencil-clip"
 WALL, FOOT, GAP = 1.2, 1.4, 0.89                    # mm, mm, opening / inner diameter
-SIZES = {"tight-6.2": (6.2, 10), "medium-6.7": (6.7, 12), "loose-7.2": (7.2, 14)}      # inner diameter, length
+SIZES = {"tight-6.2": (6.2, 10), "medium-6.7": (6.7, 12)}      # inner diameter, length
 
 
 def profile(d):
@@ -75,8 +75,8 @@ def main():
         pair = solid(d, length, 0, 0) + solid(d, length, 18, 0)
         save(f"2_pair-{name}", pair)
         everything += solid(d, length, 0, k * 18) + solid(d, length, 18, k * 18)
-    save("1_try-all-3-sizes", everything)
-    im = Image.new("RGB", (1500, 560), "#e9e1cc"); dr = ImageDraw.Draw(im); s = 38
+    save("1_try-both-sizes", everything)
+    im = Image.new("RGB", (1000, 560), "#e9e1cc"); dr = ImageDraw.Draw(im); s = 38
     for k, (name, (d, length)) in enumerate(SIZES.items()):
         ox, oy = 250 + 500 * k, 440; q = lambda x, y: (ox + x * s, oy - y * s)
         dr.rectangle([ox - 230, oy, ox + 230, oy + 40], fill="#a9825a")
