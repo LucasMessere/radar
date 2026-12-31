@@ -1,6 +1,7 @@
 """One A4 PDF from A5 (or other small) sheets: one per page, centred at actual size, with cut marks and 3 mm of extra cream all around.
 
 Usage (from the src folder): .venv\\Scripts\\python tools\\a4_sheets.py [--width=164] <out.pdf> <a5.pdf | cream> [...]
+"back:<file.pdf>" = a printed back, already 5 mm larger than its sheet on every side.
 "cream" = a plain cream page for the back of the sheet before it (5 mm extra instead of 3, no cut marks: a printer never lines up both sides exactly).
 """
 import io
@@ -18,6 +19,9 @@ out, sheets = args[0], args[1:]
 buf = io.BytesIO()
 c = Canvas(buf, pagesize=(W * mm, H * mm))
 for sheet in sheets:
+    if sheet.startswith("back:"):
+        c.showPage()
+        continue
     if sheet != "cream":                     # a cream back has the size of the sheet before it
         w, h = (round(x / 72 * 25.4) for x in pdfium.PdfDocument(sheet)[0].get_size())
         w = max(w, wide or 0)
@@ -41,7 +45,7 @@ doc = pdfium.PdfDocument(buf.getvalue())
 for i, path in enumerate(sheets):
     if path == "cream":
         continue
-    src = pdfium.PdfDocument(path)
+    src = pdfium.PdfDocument(path.removeprefix("back:"))
     sw, sh = src[0].get_size()
     obj = src.page_as_xobject(0, doc) if hasattr(src, "page_as_xobject") else src[0].as_xobject(doc)
     form = obj.as_pageobject()
