@@ -15,6 +15,7 @@ const pieces = day.pieces.map((n) => {
   const m = new RegExp(`${n}: \\{ label: "([^"]*)", shape: "([^"]*)", edges: "([^"]*)" \\}`).exec(js);
   return parsePiece(n, m[2].replaceAll("\\n", "\n"), m[1], m[3]);
 });
+const PH = S > 16 ? 198 : 210;          // sheet height: at 18 mm the last 12 mm belong to the teeth of the daily sheets
 const INK = "#1b1f3a", RED = "#d7263d", EDGE = 4;
 const TRI = ["...##...", "...##...", "..####..", "..####..", ".######.", ".######.", "########", "########"];
 const HEART = [".##..##.", "########", "########", "########", ".######.", "..####..", "...##...", "........"];
@@ -60,8 +61,8 @@ const rules = day.rules_fr.map((t) => t.replace(/ \(ou d'un trou\)| \(ni d'un tr
 const where = Object.keys(day.labels)[0], kind = /\d/.test(where) ? "ligne" : "colonne";
 const font = readFileSync(`${root}/site/fonts/VT323-Regular.ttf`).toString("base64");
 const html = (body, paper = "#ffffff") => `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Essai</title><style>
-@font-face{font-family:VT;src:url(data:font/ttf;base64,${font})}@page{size:148mm 210mm;margin:0}
-html{background:${paper}}*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact}body{width:148mm;height:209.5mm;position:relative;overflow:hidden;color:${INK};font:6mm/1 VT}
+@font-face{font-family:VT;src:url(data:font/ttf;base64,${font})}@page{size:148mm ${PH}mm;margin:0}
+html{background:${paper}}*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact}body{width:148mm;height:${PH - 0.5}mm;position:relative;overflow:hidden;color:${INK};font:6mm/1 VT}
 svg{font-family:VT;shape-rendering:crispEdges}.main{position:absolute;left:0;top:0;width:148mm;height:210mm}
 .rules{position:absolute;left:${X}mm;top:${Y + H + 5}mm;line-height:.95}.rules p{margin-bottom:2mm}
 .how{position:absolute;left:5mm;right:5mm;top:${Y + H + 24}mm;border-top:.6mm solid;padding-top:5mm}
@@ -79,7 +80,7 @@ const sheet = (solved, paper) => html(`<svg class="main" viewBox="0 0 148 210">$
 
 // the same sheet with drawings and few words
 const today = day.constraints.filter((c) => !/^(col|row)_has$/.test(c.type));
-const brief = (paper) => html(`<style>.picto{width:22mm;height:13.4mm}.r{display:flex;align-items:center;gap:5mm;margin-bottom:1.5mm;font-size:8mm}.rules{top:${Y + H + 6}mm}.how{top:${Y + H + 40}mm;padding-top:4.5mm}h1{margin-bottom:4mm}li{font-size:7mm;margin-bottom:2.3mm}.keep{margin-top:4mm;background:${INK};color:${paper};font-size:7mm;line-height:1;text-align:center;padding:1.6mm 0 2mm}</style>
+const brief = (paper) => html(`<style>.picto{width:22mm;height:13.4mm}.r{display:flex;align-items:center;gap:5mm;margin-bottom:1.5mm;font-size:8mm}.rules{top:${Y + H + 6}mm}.how{top:${Y + H + (PH < 210 ? 36 : 40)}mm;padding-top:${PH < 210 ? 3.5 : 4.5}mm}h1{margin-bottom:${PH < 210 ? 2.5 : 4}mm}li{font-size:7mm;margin-bottom:${PH < 210 ? 1.2 : 2.3}mm}.keep{margin-top:${PH < 210 ? 3 : 4}mm;background:${INK};color:${paper};font-size:7mm;line-height:1;text-align:center;padding:1.6mm 0 2mm}</style>
 <svg class="main" viewBox="0 0 148 210">${names}<g transform="translate(${X} ${Y})">${grid(false)}</g></svg>
 <div class="rules">${today.map((c) => `<div class="r">${picto(c).replaceAll("#fff", paper)}<span>${short(c)}</span></div>`).join("")}</div>
 <div class="how"><h1>Transmission d'essai</h1><ol><li>Place les 3 pièces, sans les retourner.</li><li>${tri} va dans la ${kind} ${tri}.</li>
@@ -104,7 +105,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 560, height: 794 }, deviceScaleFactor: 2 });
   for (const [name, h] of [["essai", sheet(false)], ["essai-cream", sheet(false, "#e9e1cc")], ["essai-court", brief("#ffffff")], ["essai-court-cream", brief("#e9e1cc")], ["solution", sheet(true)], ["pieces-papier", paper]]) {
     await page.setContent(h); await page.evaluate(() => document.fonts.ready);
-    await page.pdf({ path: `${out}/${name}.pdf`, width: "148mm", height: "210mm", printBackground: true, preferCSSPageSize: true });
+    await page.pdf({ path: `${out}/${name}.pdf`, width: "148mm", height: `${PH}mm`, printBackground: true, preferCSSPageSize: true });
     await page.screenshot({ path: `${out}/${name}.png` });
   }
   await page.goto(`http://127.0.0.1:${port}/robots-none`).catch(() => {});

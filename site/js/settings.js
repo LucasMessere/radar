@@ -555,7 +555,7 @@ function dayBlock(k, d, stale) {
     d ? card(d, k, stale) : null);
 }
 
-const A5 = [148, 210], CLIP = 30;                         // the board, and what its metal clip covers at the top (mm)
+const A5 = [164, 198], CLIP = 30;                         // the sheet as wide as the clipboard, without the 12 mm of the teeth, and what the metal clip covers at the top (mm)
 const RULES = 35;                                         // height for the rules below the grid; a narrow grid can have them at its left instead
 const besideMm = () => A5[0] - state.grid_cols * state.cell_mm - 10;
 const maxRows = () => Math.floor((A5[1] - CLIP - (besideMm() >= 30 ? 10 : 7 + RULES)) / state.cell_mm);
@@ -564,7 +564,7 @@ function renderPuzzles(focusK) {
   $("cell-mm").replaceChildren(...[14, 15, 16, 17, 18, 20].map((n) => el("option", { value: n, selected: n === state.cell_mm }, `${n} mm`)));
   const spare = A5[0] - state.grid_cols * state.cell_mm;        // the grid is centred: half of it on each side, for the row names (later their symbols)
   $("grid-cols-mm").textContent = `Grid ${state.grid_cols * state.cell_mm} mm wide, at most ${maxRows()} rows (${maxRows() * state.cell_mm} mm). ` +
-    (spare >= 12 ? `On the A5 sheet: ${spare / 2} mm on each side for the row names and symbols, the rules below the grid.` : "Not enough room beside the grid for the row names and symbols: choose fewer or smaller squares.");
+    (spare >= 12 ? `On the 164 mm wide sheet: ${spare / 2} mm on each side for the row names and symbols, the rules below the grid.` : "Not enough room beside the grid for the row names and symbols: choose fewer or smaller squares.");
   $("grid-cols-mm").classList.toggle("err", spare < 12);
   // what the owner needs to design the holder: the fixed width and the tallest grid
   const gd = state.grids?.days || [];

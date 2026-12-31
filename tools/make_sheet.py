@@ -1,7 +1,7 @@
 """The A5 instruction sheet she receives before the game: QR code of her website + when the transmissions arrive.
 
 Usage (from the src folder):
-    .venv\\Scripts\\python tools\\make_sheet.py <address of her site, e.g. radar.example.com> [--turn]   (--turn: "look behind" symbol, when something is printed on the back)
+    .venv\\Scripts\\python tools\\make_sheet.py <address of her site, e.g. radar.example.com> [--turn] [--short]   (--short: 198 mm high instead of 210; --turn: "look behind" symbol, when something is printed on the back)
 
 Writes output/sheet/consignes.pdf (white background: print it on white or cream paper, at 100 %) and
 consignes-cream.pdf (cream background, for a print shop), plus a picture of each. The words are in TITLE, FIRST and LINES below.
@@ -19,6 +19,7 @@ from reportlab.graphics.barcode import qrencoder
 
 SRC = Path(__file__).resolve().parent.parent
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+HIGH = 198 if "--short" in sys.argv else 210
 INK, CREAM, RED = "#1b1f3a", "#e9e1cc", "#d7263d"
 BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 TITLE = "Communication cryptée"
@@ -108,15 +109,15 @@ def page(address: str, paper: str) -> str:
     lines = "".join(f"<p>{t}</p>" for t in LINES)
     return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><title>{TITLE}</title><style>
 @font-face {{ font-family: VT323; src: url(data:font/ttf;base64,{font}); }}
-@page {{ size: 148mm 210mm; margin: 0; }}
+@page {{ size: 148mm {HIGH}mm; margin: 0; }}
 * {{ box-sizing: border-box; margin: 0; -webkit-print-color-adjust: exact; }}
-body {{ width: 148mm; height: 209.5mm; padding: 14mm 11mm 8mm; background: {paper}; color: {INK}; font: 5.2mm/1.08 VT323; display: flex; flex-direction: column; overflow: hidden; }}
-html {{ background: {paper}; height: 209.5mm; overflow: hidden; }}
+body {{ width: 148mm; height: {HIGH - .5}mm; padding: 14mm 11mm 8mm; background: {paper}; color: {INK}; font: 5.2mm/1.08 VT323; display: flex; flex-direction: column; overflow: hidden; }}
+html {{ background: {paper}; height: {HIGH - .5}mm; overflow: hidden; }}
 h1 {{ font-size: 12mm; line-height: .8; font-weight: normal; letter-spacing: .02em; text-align: center; border-bottom: .6mm solid; padding-bottom: 4mm; }}
-.scope {{ position: relative; width: {side}mm; height: {side}mm; margin: 11mm auto; flex: none; }}
+.scope {{ position: relative; width: {side}mm; height: {side}mm; margin: {11 if HIGH == 210 else 8}mm auto; flex: none; }}
 .scope img {{ width: 100%; height: 100%; image-rendering: pixelated; }}
 .scope svg {{ position: absolute; left: {(side - size) / 2}mm; top: {(side - size) / 2}mm; width: {size}mm; height: {size}mm; }}
-.when {{ flex: 1; border-top: .6mm solid; padding-top: 10mm; text-align: center; font-size: 7mm; line-height: 1.2; }}
+.when {{ flex: 1; border-top: .6mm solid; padding-top: {10 if HIGH == 210 else 8}mm; text-align: center; font-size: 7mm; line-height: 1.2; }}
 .when em {{ display: inline-block; font-style: normal; font-size: 13mm; line-height: 1; background: {INK}; color: {paper}; padding: .5mm 4mm 1mm; margin-bottom: 4mm; white-space: nowrap; }}
 .turn {{ position: absolute; right: 7mm; bottom: 7mm; width: 12mm; height: 12mm; }}
 .when b {{ font-weight: normal; color: {RED}; }}
@@ -126,7 +127,7 @@ h1 {{ font-size: 12mm; line-height: .8; font-weight: normal; letter-spacing: .02
 
 
 def main() -> None:
-    if len([a for a in sys.argv if a != "--turn"]) != 2 or sys.argv[1] == "--turn":
+    if len([a for a in sys.argv if a not in ("--turn", "--short")]) != 2 or sys.argv[1] == "--turn":
         sys.exit(__doc__)
     address = sys.argv[1].removeprefix("https://").strip("/")
     out = SRC / "output/sheet"
@@ -138,7 +139,7 @@ def main() -> None:
         subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", html.as_uri()], check=True, capture_output=True, timeout=90)
         doc = pypdfium2.PdfDocument(pdf)
         w, h = doc[0].get_size()
-        if len(doc) != 1 or abs(w / 72 * 25.4 - 148) > 1 or abs(h / 72 * 25.4 - 210) > 1:
+        if len(doc) != 1 or abs(w / 72 * 25.4 - 148) > 1 or abs(h / 72 * 25.4 - HIGH) > 1:
             sys.exit(f"STOP: {pdf.name} is not one A5 page ({len(doc)} pages).")
         doc[0].render(scale=2.7).to_pil().save(out / f"{name}.png")
         doc.close()
