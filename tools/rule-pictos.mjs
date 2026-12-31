@@ -9,7 +9,11 @@ const INK = "#1b1f3a", Q = 8, E = 2.2;
 const box = (x, dash) => `<rect x="${x}" y=".5" width="${Q}" height="${Q}" fill="none" stroke="${INK}" stroke-width=".5"${dash ? ' stroke-dasharray="1 .8"' : ""}/>`;
 const strip = (x, color) => `<rect x="${x}" y=".5" width="${E}" height="${Q}" fill="${COLORS[color]}"/>`;
 const icon = (name, x, y, s) => `<path fill="${INK}" d="${ICONS[name].flatMap((r, j) => [...r].map((c, i) => (c === "#" ? `M${x + i * s / 8} ${y + j * s / 8}h${s / 8}v${s / 8}h-${s / 8}z` : ""))).join("")}"/>`;
-const no = `<path d="M2.6 10L15.4 -1" stroke="#fff" stroke-width="2.6"/><path d="M2.6 10L15.4 -1" stroke="${INK}" stroke-width="1.2"/>`;
+// pixel art: the bar is a staircase, the eye a small bitmap
+const stairs = (w, fill) => `<path fill="${fill}" shape-rendering="crispEdges" d="${Array.from({ length: 14 }, (_, i) => `M${(2.4 + i * .95 - w / 2 + .45).toFixed(2)} ${(9.2 - i * .75).toFixed(2)}h${w}v.8h-${w}z`).join("")}"/>`;
+const no = stairs(4, "#fff") + stairs(2.1, INK);
+const EYE = ["....#####....", "..##.....##..", ".#...###...#.", "#...#####...#", ".#...###...#.", "..##.....##..", "....#####...."];
+const eye = (x, y, p) => `<path fill="${INK}" shape-rendering="crispEdges" d="${EYE.flatMap((r, j) => [...r].map((c, i) => (c === "#" ? `M${(x + i * p).toFixed(2)} ${(y + j * p).toFixed(2)}h${p}v${p}h-${p}z` : ""))).join("")}"/>`;
 const FLIP = { sides_apart: "sides_meet", side_not_border: "side_border", side_not_visible: "side_visible", not_adjacent: "adjacent" };
 
 export const drawn = (c) => /^(sides_(meet|apart)|side_(not_)?(border|visible)|(not_)?adjacent|(row|col)_pieces)$/.test(c.type);
@@ -19,7 +23,7 @@ export function drawing(c) {
   const art = {
     sides_meet: () => strip(M - E, c.symbol) + strip(M, c.symbol2) + box(L) + box(M),
     side_border: () => strip(M - E, c.symbol) + box(L) + `<rect x="${M}" y="-.5" width="1.4" height="10" fill="${INK}"/>`,
-    side_visible: () => strip(M - E, c.symbol) + box(L) + box(M, true) + `<path d="M${M + 1.2} 4.5Q${M + 4} 1.3 ${M + 6.8} 4.5Q${M + 4} 7.7 ${M + 1.2} 4.5Z" fill="none" stroke="${INK}" stroke-width=".6"/><circle cx="${M + 4}" cy="4.5" r="1.1" fill="${INK}"/>`,
+    side_visible: () => strip(M - E, c.symbol) + box(L) + box(M, true) + eye(M + .75, 2.75, .5),
     adjacent: () => box(L) + box(M) + icon(c.symbol, L + 1.75, 2.25, 4.5) + icon(c.symbol2, M + 1.75, 2.25, 4.5),
     row_pieces: () => count(c.row, c.n), col_pieces: () => count(c.col, c.n),
   }[kind];
