@@ -5,7 +5,7 @@ Usage (from the src folder): .venv\\Scripts\\python tools\\make_pocket.py      -
 Front 126 x 190 mm, open at the top. Left and right: an accordion fold (2 x 12 mm), then a 13 mm tab to glue. Bottom: a 5 mm wall and a tab.
 Flap: a strip glued on the clipboard first, behind the mouth of the pocket; two folds 12 mm apart, so it also closes when the pocket is full.
 """
-import base64, io, math, subprocess
+import base64, io, math, re, subprocess
 from pathlib import Path
 
 import pypdfium2
@@ -93,7 +93,10 @@ def flap():
 <text x="105" y="22">Lines A: fold backwards. Glue the strip on the clipboard BEFORE the pocket.</text></g></svg>"""
 
 
-CREAM_BACK = f'<svg viewBox="0 0 210 296.5"><rect x="6" y="24" width="198" height="232" fill="{CREAM}"/></svg>'
+def back(front):
+    """Cream only behind the shape, 3 mm larger. Both shapes are symmetrical, so the back needs no mirroring (flip on the long edge)."""
+    cut = re.search(r'<path d="([^"]+)" fill="none" stroke="#000"', front).group(1)
+    return f'<svg viewBox="0 0 210 296.5"><path d="{cut}" fill="{CREAM}" stroke="{CREAM}" stroke-width="6"/></svg>'
 
 
 def main():
@@ -102,7 +105,7 @@ def main():
     font = base64.b64encode((SRC / "site/fonts/VT323-Regular.ttf").read_bytes()).decode()
     html, pdf = out / "pochette-A4.html", out / "pochette-A4.pdf"
     html.write_text(f"""<!doctype html><meta charset="utf-8"><style>@font-face{{font-family:VT;src:url(data:font/ttf;base64,{font})}}@page{{size:210mm 297mm;margin:0}}
-*{{margin:0;-webkit-print-color-adjust:exact}}svg{{display:block;width:210mm;height:296.5mm;font-family:VT;break-after:page}}svg:last-child{{break-after:auto}}</style>{page()}{CREAM_BACK}{flap()}{CREAM_BACK}""", encoding="utf-8")
+*{{margin:0;-webkit-print-color-adjust:exact}}svg{{display:block;width:210mm;height:296.5mm;font-family:VT;break-after:page}}svg:last-child{{break-after:auto}}</style>{page()}{back(page())}{flap()}{back(flap())}""", encoding="utf-8")
     subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", html.as_uri()], check=True, capture_output=True, timeout=60)
     html.unlink()
     d = pypdfium2.PdfDocument(pdf)
