@@ -1,4 +1,4 @@
-"""The paper pocket glued on the back of the clipboard: it holds the photos and the pieces, and closes with a flap and Velcro.
+"""The paper pocket glued on the back of the clipboard: it holds the photos and the pieces, and closes with a flap (the owner adds Velcro).
 Two A4 sheets, both sides (cream backs), printed at 100 %: the pocket, the flap.
 
 Usage (from the src folder): .venv\\Scripts\\python tools\\make_pocket.py      -> output/pocket/pochette-A4.pdf
@@ -15,7 +15,9 @@ SRC = Path(__file__).resolve().parent.parent
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 INK, CREAM, RED, YELLOW = "#1b1f3a", "#e9e1cc", "#d7263d", "#e0a100"
 FW, FH, PLEAT, LOW, TAB, X, Y = 126, 190, 12, 5, 13, 42, 34            # X, Y = top left corner of the front on the A4 page
-STRIP, SPINE, FLAP, TIP = 28, 12, 92, 90             # flap page: glued strip, thickness, flap; TIP = where the pin points, below the mouth
+STRIP, SPINE, FLAP = 28, 12, 45                      # flap page: glued strip, thickness, flap
+PINX, PINY, PS = 9, 62, 3.2                          # the pin on the front, below what the closed flap hides (at most 57 mm)
+TIPX, TIPY = PINX + 7.5 * PS, PINY + 22 * PS
 BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 PIN = ["....#######....", "..###########..", ".#############.", ".####.....####.", "####.......####", "###.........###", "###.........###", "###.........###", "####.......####", ".####.....####.",
        ".#############.", "..###########..", "..###########..", "...#########...", "...#########...", "....#######....", "....#######....", ".....#####.....", ".....#####.....", "......###......", "......###......", ".......#......."]
@@ -39,6 +41,11 @@ def waves(w, h, cx, cy, x0, y0):
     return f'<image x="{x0}" y="{y0}" width="{w}" height="{h}" href="data:image/png;base64,{base64.b64encode(b.getvalue()).decode()}"/>'
 
 
+def pin(x, y, s):
+    halo = "".join(f'<rect x="{x + i * s - 3:.2f}" y="{y + j * s - 3:.2f}" width="{s + 6}" height="{s + 6}" fill="{CREAM}"/>' for j, row in enumerate(PIN) for i, c in enumerate(row) if c == "#")
+    return halo + f'<circle cx="{x + 7.5 * s}" cy="{y + 6.5 * s}" r="{4.6 * s}" fill="{CREAM}"/>' + pix(PIN, x, y, s, RED)
+
+
 def piece(x, y, s):
     """The L, like the real one: its triangle and its two coloured edges."""
     cells = [(0, 0), (0, 1), (1, 0), (2, 0)]
@@ -57,9 +64,7 @@ def page():
                    ((X - w - 4.5, Y + FH / 2, -90), (r + w + 4.5, Y + FH / 2, 90), (X + FW / 2, b + LOW + 8.5, 0)))
     def fold(x, y, letter): return f'<text x="{x}" y="{y}" font-size="7" text-anchor="middle" fill="#555">{letter}</text>'
     marks = "".join(fold(x, Y - 2.5, l) for x, l in ((X, "A"), (X - PLEAT, "B"), (X - w, "A"), (r, "A"), (r + PLEAT, "B"), (r + w, "A"))) + fold(X - 5, b + 2.5, "A") + fold(X - 5, b + LOW + 3, "A")
-    return f"""<svg viewBox="0 0 210 296.5"><path d="{cut}" fill="{CREAM}" stroke="{CREAM}" stroke-width="3"/>{waves(FW, FH, FW / 2, TIP, X, Y)}{piece(X + FW / 2 - 25, Y + 111, 25)}
-<rect x="{X + FW / 2 - 14}" y="{Y + 68}" width="28" height="32" fill="{CREAM}"/><rect x="{X + FW / 2 - 10}" y="{Y + 72}" width="20" height="24" fill="none" stroke="{INK}" stroke-width=".4" stroke-dasharray="1.5 1.5"/>
-<text x="{X + FW / 2}" y="{Y + 86}" font-size="6" text-anchor="middle" fill="#a89f86">VELCRO</text>
+    return f"""<svg viewBox="0 0 210 296.5"><path d="{cut}" fill="{CREAM}" stroke="{CREAM}" stroke-width="3"/>{waves(FW, FH, TIPX, TIPY, X, Y)}{pin(X + PINX, Y + PINY, PS)}{piece(X + 69, Y + 110, 24)}
 <path d="M{X + FW / 2 - n} {Y - 1.6}V{Y}A{n} {n} 0 0 0 {X + FW / 2 + n} {Y}V{Y - 1.6}z" fill="#fff"/>
 <path d="M{X} {Y}V{b}H{r}V{Y}M{X - w} {Y}V{b}M{r + w} {Y}V{b}M{X} {b + LOW}H{r}" fill="none" stroke="{INK}" stroke-width=".3" stroke-dasharray="2 2"/>
 <path d="M{X - PLEAT} {Y}V{b}M{r + PLEAT} {Y}V{b}" fill="none" stroke="{INK}" stroke-width=".35" stroke-dasharray=".5 1.5"/>
@@ -75,21 +80,16 @@ def flap():
     x, r = 105 - w / 2, 105 + w / 2
     y2, y3 = y1 + STRIP, y1 + STRIP + SPINE                         # first fold, second fold
     b = y3 + FLAP
-    shape = f"V{y3 + 38}L{105 + 20} {b - 5}Q{105 + 15} {b} {105 + 8} {b}H{105 - 8}Q{105 - 15} {b} {105 - 20} {b - 5}L{x} {y3 + 38}"
+    shape = f"V{y3 + 14}L{r - 22} {b - 3}Q{r - 25} {b} {r - 30} {b}H{x + 30}Q{x + 25} {b} {x + 22} {b - 3}L{x} {y3 + 14}"
     cut = f"M{x + 5} {y1}H{r - 5}L{r} {y1 + 5}{shape}V{y1 + 5}z"
-    s = 3.2
-    px, py = 105 - 7.5 * s, y3 + 13
-    halo = "".join(f'<rect x="{px + i * s - 3:.2f}" y="{py + j * s - 3:.2f}" width="{s + 6}" height="{s + 6}" fill="{CREAM}"/>' for j, row in enumerate(PIN) for i, c in enumerate(row) if c == "#")
-    hole = f'<circle cx="{px + 7.5 * s}" cy="{py + 6.5 * s}" r="{4.6 * s}" fill="{CREAM}"/>'
     return f"""<svg viewBox="0 0 210 296.5"><defs><clipPath id="f"><path d="M{x} {y3}H{r}{shape}z"/></clipPath></defs>
-<path d="{cut}" fill="{CREAM}" stroke="{CREAM}" stroke-width="6"/><g clip-path="url(#f)">{waves(w, FLAP, w / 2, py + 22 * s - y3, x, y3)}{halo}{hole}{pix(PIN, px, py, s, RED)}
-<path d="M{x} {y3}{shape}M{r} {y3}{shape}" fill="none"/><path d="M{r} {y3}{shape}V{y3}" fill="none" stroke="{INK}" stroke-width="2.4"/></g>
+<path d="{cut}" fill="{CREAM}" stroke="{CREAM}" stroke-width="6"/><g clip-path="url(#f)">{waves(w, FLAP, TIPX - 1, TIPY, x, y3)}
+<path d="M{r} {y3}{shape}V{y3}" fill="none" stroke="{INK}" stroke-width="2.4"/></g>
 <path d="M{x} {y2}H{r}M{x} {y3}H{r}" stroke="{INK}" stroke-width=".3" stroke-dasharray="2 2"/><path d="{cut}" fill="none" stroke="#000" stroke-width=".3"/>
 <text x="105" y="{y1 + STRIP / 2 + 2}" font-size="7" text-anchor="middle" fill="#a89f86">GLUE ON THIS SIDE</text>
 <g font-size="7" fill="#555" text-anchor="middle"><text x="{x - 8}" y="{y2 + 2}">A</text><text x="{x - 8}" y="{y3 + 2}">A</text></g>
 <g font-size="6.5" fill="#555" text-anchor="middle"><text x="105" y="14">The flap. Print at 100 % on the same thick paper. Cut along the full line.</text>
-<text x="105" y="22">Lines A: fold backwards. Glue the strip on the clipboard BEFORE the pocket.</text>
-<text x="105" y="{b + 24}">Velcro: behind the point of the flap.</text></g></svg>"""
+<text x="105" y="22">Lines A: fold backwards. Glue the strip on the clipboard BEFORE the pocket.</text></g></svg>"""
 
 
 CREAM_BACK = f'<svg viewBox="0 0 210 296.5"><rect x="6" y="24" width="198" height="232" fill="{CREAM}"/></svg>'
