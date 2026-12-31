@@ -422,7 +422,7 @@ function setPiece(k, name, on) {
 }
 
 /** Everything the puzzles depend on: when it changes, the puzzles are out of date. */
-const configKey = (p) => JSON.stringify(["labels", state.pieces.j0.map((n) => PIECE_LIB[n]?.shape), state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, state.grid_cols,
+const configKey = (p) => JSON.stringify(["labels, 7 squares", state.pieces.j0.map((n) => PIECE_LIB[n]?.shape), state.cell_mm, planKey(p), ALL_IDS.map((id) => state.pieces[id]), state.rules, state.grid_cols,
                                           ALL_IDS.map((id) => [state.blocked[id] || 0, state.level[id] || "normal"])]);
 
 function pieceSvg(name) {

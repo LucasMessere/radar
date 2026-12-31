@@ -75,6 +75,8 @@ def code(day: dict) -> str:
 
 
 def message_text(m: str) -> str:
+    if re.fullmatch(r"J\d.{5}", m):
+        return f"J-{m[1]} [pin] {m[2:]} km"
     return m.replace("@", " [pin] ", 1)[:-1] + " km" if m.endswith("k") else m.replace("@", " [pin] ", 1)
 
 

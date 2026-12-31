@@ -8,10 +8,10 @@ import { radiusText } from "../radius.js";
 export const MAX_COLS = 9, MAX_ROWS = 12;      // the most any board can take
 let maxRows = MAX_ROWS;                        // what fits on the owner's board
 export const setMaxRows = (n) => { maxRows = Math.min(MAX_ROWS, n || MAX_ROWS); };
-// J, minus, countdown, pin, the distance in 5 squares, km (one square): 10 visible squares
-export const DEFAULT_FORMAT = "J-{n}@{r}k";
+// J, countdown, the distance in 5 squares: 7 visible squares ("-", pin and "km" are printed below the grid)
+export const DEFAULT_FORMAT = "J{n}{r}";
 // decoys: at least this many of each special square in the whole grid (the message holds one)
-export const MIN_COUNTS = { J: 3, "-": 3, "@": 3, ".": 3, k: 3 };
+export const MIN_COUNTS = { J: 3, ".": 3 };
 const DIGITS = new Set("0123456789");
 
 export class RuleError extends Error {}         // the owner's rule is the problem: retrying won't help

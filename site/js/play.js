@@ -112,9 +112,9 @@ export function openPlay(day, k, lib, onSolved) {
     const broken = day.constraints.filter((c) => !check(c, sol));
     const read = holes.map((c) => chars.get(c)).join("");
     if (broken.length) { status.textContent = `All pieces placed, but this rule is broken: ${textFr(broken[0], labels)}.`; return; }
-    const prefix = day.message.slice(0, 3);
-    if (!read.startsWith(prefix) || !/^J-\d@(\d\.\d{3}|\d\d\.\d\d|\d{3}\.\d|\d{5})k$/.test(read)) {
-      status.textContent = `All rules hold, but the visible squares read “${messageText(read)}”: they should read ${prefix}, a pin, a distance and km.`;
+    const old = day.message[1] === "-", prefix = day.message.slice(0, old ? 3 : 2);      // old = puzzles made before 31 December
+    if (!read.startsWith(prefix) || !(old ? /^J-\d@(\d\.\d{3}|\d\d\.\d\d|\d{3}\.\d|\d{5})k$/ : /^J\d(\d\.\d{3}|\d\d\.\d\d|\d{3}\.\d|\d{5})$/).test(read)) {
+      status.textContent = `All rules hold, but the visible squares read “${messageText(read)}”: they should read ${prefix}, then a distance.`;
       return;
     }
     done = true;

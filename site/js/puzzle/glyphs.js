@@ -5,8 +5,8 @@ export const PIN = "@", KM = "k";
 // map pin in a 1 x 1 square: drop shape with a round hole (even-odd fill)
 export const PIN_PATH = "M.5 .87L.29 .52A.235 .235 0 1 1 .71 .52Z M.415 .395a.085 .085 0 1 0 .17 0a.085 .085 0 1 0 -.17 0Z";
 
-/** "J-6@24.65k" -> "J-6 📍 24.65 km" (text for the owner's screens). */
-export const messageText = (m) => m.replace(PIN, " 📍 ").replace(new RegExp(`${KM}$`), " km");
+/** "J624.65" (or the older "J-6@24.65k") -> "J-6 📍 24.65 km" (text for the owner's screens). */
+export const messageText = (m) => (/^J\d.{5}$/.test(m) ? `J-${m[1]} 📍 ${m.slice(2)} km` : m.replace(PIN, " 📍 ").replace(new RegExp(`${KM}$`), " km"));
 
 /** SVG elements for one square's character. make(tag, attrs, text) builds an SVG element. */
 export function glyph(make, ch, x, y, S, fill, size = 28) {
