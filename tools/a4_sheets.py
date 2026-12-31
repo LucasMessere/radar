@@ -1,4 +1,4 @@
-"""One A4 PDF from A5 sheets: one per page, centred at actual size, with cut marks and 3 mm of extra cream all around.
+"""One A4 PDF from A5 (or other small) sheets: one per page, centred at actual size, with cut marks and 3 mm of extra cream all around.
 
 Usage (from the src folder): .venv\\Scripts\\python tools\\a4_sheets.py <out.pdf> <a5.pdf | cream> [...]
 "cream" = a plain cream page for the back of the sheet before it (5 mm extra instead of 3, no cut marks: a printer never lines up both sides exactly).
@@ -12,11 +12,13 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen.canvas import Canvas
 
 W, H, w, h = 210, 297, 148, 210
-x0, y0 = (W - w) / 2, (H - h) / 2
 out, sheets = sys.argv[1], sys.argv[2:]
 buf = io.BytesIO()
 c = Canvas(buf, pagesize=(W * mm, H * mm))
 for sheet in sheets:
+    if sheet != "cream":                     # a cream back has the size of the sheet before it
+        w, h = (round(x / 72 * 25.4) for x in pdfium.PdfDocument(sheet)[0].get_size())
+    x0, y0 = (W - w) / 2, (H - h) / 2
     BLEED = 5 if sheet == "cream" else 3
     c.setFillColor(HexColor("#e9e1cc"))
     c.rect((x0 - BLEED) * mm, (y0 - BLEED) * mm, (w + 2 * BLEED) * mm, (h + 2 * BLEED) * mm, stroke=0, fill=1)
